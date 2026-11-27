@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useRole, Role } from '../hooks/useRole'
 import { activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
+import { trackRoleSelection } from '../lib/analytics'
 import { TrainingSession } from '../types/patient'
 import { generateInlineQrSvg } from '../lib/inlineQr'
 
@@ -97,6 +98,7 @@ const RoleSelectionPage: React.FC = () => {
     }, [])
 
     const handleSelectRole = (role: Role | '模擬患者', path: string) => {
+        trackRoleSelection(role)
         if (role !== '模擬患者') {
             setRole(role as Role)
         }

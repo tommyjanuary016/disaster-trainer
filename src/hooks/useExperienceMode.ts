@@ -1,5 +1,6 @@
 // 操作体験モード (他スマホと連動しないモード) 管理フック
 import { useState, useEffect } from 'react'
+import { trackExperienceModeStart } from '../lib/analytics'
 
 const STORAGE_KEY_EXPERIENCE_MODE = 'disaster_experience_mode'
 
@@ -15,7 +16,11 @@ export function getIsExperienceMode(): boolean {
 
 export function setIsExperienceMode(enabled: boolean): void {
   if (typeof window === 'undefined') return
+  const prev = localStorage.getItem(STORAGE_KEY_EXPERIENCE_MODE) === 'true'
   localStorage.setItem(STORAGE_KEY_EXPERIENCE_MODE, enabled ? 'true' : 'false')
+  if (enabled && !prev) {
+    trackExperienceModeStart()
+  }
   window.dispatchEvent(new CustomEvent(EXPERIENCE_MODE_EVENT, { detail: enabled }))
 }
 

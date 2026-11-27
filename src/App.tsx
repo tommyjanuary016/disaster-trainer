@@ -1,9 +1,10 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect, useRef } from 'react'
 import { BrowserRouter as Router, useLocation } from 'react-router-dom'
 import { TransitionRoutes } from './components/TransitionRoutes'
 import { GlobalNavigation } from './components/GlobalNavigation'
 import { NotificationProvider } from './components/NotificationProvider'
 import { setActiveSession } from './lib/firestore'
+import { trackPageView } from './lib/analytics'
 import { APP_VERSION } from './version'
 import { soundEngine } from './lib/soundEngine'
 
@@ -66,6 +67,14 @@ const Header: React.FC = () => {
 
 const AppLayout: React.FC = () => {
     const location = useLocation()
+    const lastTrackedPathRef = useRef<string | null>(null)
+
+    useEffect(() => {
+        if (lastTrackedPathRef.current === location.pathname) return
+        lastTrackedPathRef.current = location.pathname
+        trackPageView(location.pathname)
+    }, [location.pathname])
+
     // 管理画面（/admin）およびQR印刷（/qr-generator）はPC・大型モニターのワイド画面表示に対応する
     const isWideMode = location.pathname.startsWith('/admin') || location.pathname.startsWith('/qr-generator')
 

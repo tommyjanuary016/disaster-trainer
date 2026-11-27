@@ -24,6 +24,7 @@ import { Patient, TrainingSession } from '../types/patient'
 import { mockPatients } from '../data/mockData'
 import PatientForm from '../components/PatientForm'
 import { DataCleanupModal } from '../components/DataCleanupModal'
+import { UsageAnalyticsPanel } from '../components/UsageAnalyticsPanel'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { parseCSV, mapCSVToPatients, exportCSV, exportMasterCSV } from '../lib/csv'
 import DashboardTab from '../components/DashboardTab'
@@ -1300,6 +1301,7 @@ const AdminPage: React.FC = () => {
                         onCancel={handleFormCancel}
                     />
                 ) : adminView === 'home' ? (
+                    <>
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '1rem', marginTop: '0.5rem' }}>
                         {/* 準備中セッション一覧 */}
                         {activeSessionsList.filter(s => s.status === 'preparing').map(prep => (
@@ -1515,6 +1517,8 @@ const AdminPage: React.FC = () => {
                             </button>
                         </div>
                     </div>
+                    <UsageAnalyticsPanel />
+                    </>
                 ) : (
                     <>
                         <div className="no-print" style={{ display: 'flex', gap: '0.5rem', marginBottom: '1.5rem', borderBottom: '1px solid var(--gray-200)', flexWrap: 'wrap' }}>

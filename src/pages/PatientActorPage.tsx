@@ -118,7 +118,7 @@ const PatientActorPage: React.FC = () => {
     /** 脈・呼吸・処置QRボタン群（第1階層・第2階層どちらからでも同じように飛べる共通パーツ） */
     const renderStaffActionButtons = (compact: boolean = false) => (
         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-            <div className="actor-actions" style={{ marginTop: 0 }}>
+            <div className="actor-actions" style={{ marginTop: 0 }} data-tour="actor-vitals-btn">
                 <button
                     type="button"
                     className="actor-button actor-button--pulse"
@@ -145,6 +145,7 @@ const PatientActorPage: React.FC = () => {
 
             <button
                 type="button"
+                data-tour="actor-treatment-qr"
                 onClick={() => setShowActorQRModal(true)}
                 style={{
                     width: '100%',
@@ -229,7 +230,7 @@ const PatientActorPage: React.FC = () => {
                 {viewLayer === 'public' ? (
                     <>
                         {/* QRコードカード */}
-                        <div className="card card--elevated" style={{ textAlign: 'center', margin: '0.75rem 0 1rem' }}>
+                        <div className="card card--elevated" style={{ textAlign: 'center', margin: '0.75rem 0 1rem' }} data-tour="actor-qr">
                             <h3 style={{ fontSize: '0.95rem', marginBottom: '0.35rem', color: 'var(--gray-700)' }}>
                                 患者QRコード（医療スタッフ提示用）
                             </h3>
@@ -646,7 +647,7 @@ const PatientActorPage: React.FC = () => {
                         </p>
                     </div>
                 ) : (
-                    <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px dashed var(--gray-300)' }}>
+                    <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px dashed var(--gray-300)' }} data-tour="actor-finish-btn">
                         <p style={{ textAlign: 'center', fontSize: '0.78rem', color: 'var(--gray-500)', margin: '0 0 0.5rem' }}>
                             ※案内された病棟・手術室・退場口等に到着したら以下をタップ
                         </p>

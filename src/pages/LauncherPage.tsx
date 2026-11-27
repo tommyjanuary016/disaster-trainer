@@ -91,7 +91,7 @@ const LauncherPage: React.FC = () => {
     }
 
     return (
-        <div className="launcher-page">
+        <div className="launcher-page" data-tour="launcher-root">
             {/* パスワードモーダル */}
             {showPasswordModal && (
                 <div className="launcher-modal-overlay" onClick={handleModalClose}>

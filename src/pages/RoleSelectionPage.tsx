@@ -199,7 +199,7 @@ const RoleSelectionPage: React.FC = () => {
                 </header>
 
                 {/* ロールカードグリッド */}
-                <div className="role-card-grid">
+                <div className="role-card-grid" data-tour="role-grid">
                     {ROLES.map((item) => (
                         <button
                             key={item.role}

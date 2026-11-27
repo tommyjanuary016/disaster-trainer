@@ -3,6 +3,7 @@ import { BrowserRouter as Router, useLocation } from 'react-router-dom'
 import { TransitionRoutes } from './components/TransitionRoutes'
 import { GlobalNavigation } from './components/GlobalNavigation'
 import { NotificationProvider } from './components/NotificationProvider'
+import { GuideTourProvider } from './components/GuideTourProvider'
 import { setActiveSession } from './lib/firestore'
 import { trackPageView } from './lib/analytics'
 import { APP_VERSION } from './version'
@@ -93,7 +94,9 @@ const App: React.FC = () => {
     return (
         <Router>
             <NotificationProvider>
-                <AppLayout />
+                <GuideTourProvider>
+                    <AppLayout />
+                </GuideTourProvider>
             </NotificationProvider>
         </Router>
     )

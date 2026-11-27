@@ -708,7 +708,7 @@ const AdminPage: React.FC = () => {
     }
 
     return (
-        <div className="page admin-page">
+        <div className="page admin-page" data-tour="admin-root">
             <header className="admin-header no-print" style={{flexDirection: 'column', alignItems: 'stretch', gap: '0.75rem', padding: '1rem', width: '100%'}}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
                     <button onClick={() => navigate('/')} className="button button--secondary" style={{ width: 'auto', padding: '0.4rem 0.8rem', fontSize: '0.85rem', display: 'inline-flex', alignItems: 'center', gap: '0.4rem', whiteSpace: 'nowrap' }}>

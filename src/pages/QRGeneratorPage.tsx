@@ -69,7 +69,7 @@ const QRGeneratorPage: React.FC = () => {
     }
 
     return (
-        <div className="page qr-generator-page">
+        <div className="page qr-generator-page" data-tour="qr-generator-root">
             <header className="admin-header" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
                 <h1>QRコード生成・印刷</h1>
                 <div style={{ display: 'flex', gap: '0.5rem' }}>

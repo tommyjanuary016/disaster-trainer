@@ -56,7 +56,7 @@ const PatientActorListPage: React.FC = () => {
                 ※診察役（医師・看護師）から処置や物品を求められた際は、<strong>各患者画面の中にある「処置・物品QR提示」ボタンからスマホ上で直接1つずつQRコードを表示して読み取らせることができます</strong>（印刷不要です）。
             </div>
 
-            <div className="page__content" style={{ padding: '0 1rem' }}>
+            <div className="page__content" style={{ padding: '0 1rem' }} data-tour="actor-list">
                 {!activeSessionId ? (
                     <div className="error-message" style={{ textAlign: 'center', marginTop: '2rem' }}>
                         アクティブな訓練セッションがありません。<br/>

@@ -348,7 +348,7 @@ const PatientDetailPage: React.FC = () => {
                 </div>
 
                 {/* ===== バイタルサイン ===== */}
-                <div className="vitals-section">
+                <div className="vitals-section" data-tour="patient-vitals">
                     <VitalsCard
                         title="バイタルサイン"
                         vitals={currentVitalsText || (triageVitalsDone && !hasVitals ? (patient.vitals_triage || patient.vitals_initial) : patient.vitals_initial)}
@@ -426,7 +426,7 @@ const PatientDetailPage: React.FC = () => {
                     </div>
                 )}
 
-                <div className="actions">
+                <div className="actions" data-tour="patient-actions">
                     <button
                         className="button button--primary button--large"
                         onClick={() => navigate(`/training/treatment-scan/${patientId}`)}

@@ -250,31 +250,33 @@ const QRScannerPage: React.FC = () => {
                 </div>
             )}
 
-            <div className="admin-tabs" style={{ margin: '1rem 1rem 0.5rem', display: 'flex', gap: '0.5rem' }}>
-                <button
-                    className={`button ${activeTab === 'qr' ? 'button--primary' : 'button--secondary'}`}
-                    style={{ flex: 1, padding: '0.8rem' }}
-                    onClick={() => setActiveTab('qr')}
-                >
-                    QRスキャン
-                </button>
-            </div>
-            
-            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                <button
-                    onClick={() => setActiveTab('list')}
-                    style={{ 
-                        background: 'none', border: 'none', color: 'var(--gray-500)', fontSize: '0.85rem', 
-                        textDecoration: 'underline', cursor: 'pointer', padding: '0.5rem' 
-                    }}
-                >
-                    QRコードが読み取れない場合はこちら（患者リストから選択）
-                </button>
+            <div data-tour="scanner-tabs">
+                <div className="admin-tabs" style={{ margin: '1rem 1rem 0.5rem', display: 'flex', gap: '0.5rem' }}>
+                    <button
+                        className={`button ${activeTab === 'qr' ? 'button--primary' : 'button--secondary'}`}
+                        style={{ flex: 1, padding: '0.8rem' }}
+                        onClick={() => setActiveTab('qr')}
+                    >
+                        QRスキャン
+                    </button>
+                </div>
+                
+                <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+                    <button
+                        onClick={() => setActiveTab('list')}
+                        style={{ 
+                            background: 'none', border: 'none', color: 'var(--gray-500)', fontSize: '0.85rem', 
+                            textDecoration: 'underline', cursor: 'pointer', padding: '0.5rem' 
+                        }}
+                    >
+                        QRコードが読み取れない場合はこちら（患者リストから選択）
+                    </button>
+                </div>
             </div>
 
             {activeTab === 'qr' ? (
                 <>
-                    <div className="scanner-hero">
+                    <div className="scanner-hero" data-tour="scanner-view">
                 <div className="scanner-hero__icon">
                     <svg width="32" height="32" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                         <path d="M4 4H10V10H4V4Z" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>

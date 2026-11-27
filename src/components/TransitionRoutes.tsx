@@ -14,6 +14,7 @@ import LabScanPage from '../pages/LabScanPage'
 import TriagePatientPage from '../pages/TriagePatientPage'
 import KnowledgeLibraryPage from '../pages/KnowledgeLibraryPage'
 import GuidePage from '../pages/GuidePage'
+import { useGuideTour } from './GuideTourProvider'
 
 // 画面遷移時に表示するメッセージをランダムで選択
 const TRANSITION_MESSAGES = [
@@ -29,6 +30,7 @@ const NO_TRANSITION_PATHS = ['/', '/knowledge', '/guide']
 
 export const TransitionRoutes: React.FC = () => {
     const location = useLocation()
+    const { isTourActive } = useGuideTour()
     const [displayLocation, setDisplayLocation] = useState(location)
     const [isTransitioning, setIsTransitioning] = useState(false)
     const [transitionMessage, setTransitionMessage] = useState(TRANSITION_MESSAGES[0])
@@ -37,8 +39,8 @@ export const TransitionRoutes: React.FC = () => {
     useEffect(() => {
         if (location.pathname === displayLocation.pathname) return
 
-        // ランチャーへの遷移はエフェクトなし
-        const skipTransition = NO_TRANSITION_PATHS.includes(location.pathname)
+        // ランチャー・ガイドおよびガイドツアー中の遷移はエフェクトなし
+        const skipTransition = isTourActive || NO_TRANSITION_PATHS.includes(location.pathname)
         if (skipTransition) {
             setDisplayLocation(location)
             window.scrollTo(0, 0)

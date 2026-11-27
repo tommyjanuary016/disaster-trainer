@@ -355,8 +355,8 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="player"
                             title="現場スタッフ画面をツアーで体験"
-                            subtitle="役割選択 ➜ QRスキャン ➜ 患者詳細・処置までを実画面で案内"
-                            stepsCount={5}
+                            subtitle="役割選択 ➜ QRスキャン ➜ 診察・処置・搬出前再検＆現場ルールを実画面で案内"
+                            stepsCount={6}
                             gradient="linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)"
                             onStart={startTour}
                         />
@@ -546,8 +546,8 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="actor"
                             title="模擬患者画面をツアーで体験"
-                            subtitle="患者選択 ➜ QR提示 ➜ 脈・呼吸 ➜ 処置QR ➜ 到着終了までを案内"
-                            stepsCount={5}
+                            subtitle="患者選択 ➜ QR ➜ 演技確認 ➜ 脈・呼吸 ➜ 処置QR ➜ 到着終了まで案内"
+                            stepsCount={6}
                             gradient="linear-gradient(135deg, #d97706 0%, #b45309 100%)"
                             onStart={startTour}
                         />
@@ -661,8 +661,8 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="controller"
                             title="運営・管理画面をツアーで確認"
-                            subtitle="管理コンソール ➜ QR一括印刷 ➜ トップ画面の導線を案内"
-                            stepsCount={3}
+                            subtitle="セッション作成 ➜ 監視・急変アラート ➜ シナリオ編集 ➜ ログ出力 ➜ QR印刷"
+                            stepsCount={6}
                             gradient="linear-gradient(135deg, #0f172a 0%, #334155 100%)"
                             onStart={startTour}
                         />

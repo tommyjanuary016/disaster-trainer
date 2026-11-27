@@ -10,6 +10,7 @@ export interface TourStep {
     title: string
     description: string
     badge?: string
+    warningTip?: string
     fallbackNote?: string
 }
 
@@ -36,35 +37,48 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
                 badge: 'STEP 1 / 役割選択',
                 title: '担当する役割を選択します',
                 description: 'トリアージ担当・診療エリア担当（医師・看護師）・放射線技師・臨床検査技師から自分の役割をタップして訓練に入ります。',
+                warningTip: '【最重要ルール】情報共有はアプリではなく、紙カルテへの記載や現場での口頭伝達・本部報告で行ってください。',
             },
             {
                 path: '/training',
                 selector: '[data-tour="scanner-tabs"]',
                 badge: 'STEP 2 / 読み取り切替',
                 title: 'QRスキャンと患者リストの切替',
-                description: '基本はカメラで患者QRを読み取ります。カメラが起動しない・暗いなどで読めない時は「患者リストから選択」タブへ切り替えられます。',
+                description: '基本はカメラで患者QRを読み取ります。カメラが起動しない・暗い等で読めない時は「患者リストから選択」から該当患者を選べます。',
+                warningTip: '画面が固まった・タイマーが進まない時は、まずブラウザの「再読み込み（リロード）」で復帰できます（データは消えません）。',
             },
             {
                 path: '/training',
                 selector: '[data-tour="scanner-view"]',
                 badge: 'STEP 3 / 患者QRスキャン',
                 title: '模擬患者のQRコードを読み取る',
-                description: '模擬患者のスマホに表示された「患者QRコード」を枠内に収めると、患者の診察・処置画面へ進みます。',
+                description: '模擬患者のスマホに表示された「患者QRコード」をスキャンすると、患者の診察・処置画面が開きます。',
+                warningTip: '血圧計・パルスオキシメーター・処置資材などの物品は、病院内から実物を探してベッドサイドへ持参してください。',
             },
             {
                 path: '/training/patient/1',
                 selector: '[data-tour="patient-vitals"]',
                 badge: 'STEP 4 / バイタル・所見',
                 title: 'バイタルサインと系統的所見を確認',
-                description: '診察の拘束時間に合わせてバイタルや所見が表示されます。アプリを待つだけでなく、現場で実際の身体診察・バイタル測定手技を行ってください。',
+                description: '診察の拘束時間に合わせて、バイタルや頭部〜四肢・FAST・AMPLEの所見が少しずつ表示されます。',
+                warningTip: '【手技は手を抜かない】画面表示をただ待つのではなく、実際の身体診察・バイタル測定手技を現場でしっかり実施してください。',
                 fallbackNote: '体験用デモ患者の画面を表示しています。',
             },
             {
                 path: '/training/patient/1',
                 selector: '[data-tour="patient-actions"]',
-                badge: 'STEP 5 / 処置と搬出前再検',
-                title: '処置QRスキャンと搬出前の最終確認',
-                description: '実物物品をベッドサイドへ持参し、模擬患者が出した処置QRをスキャンします。搬出前には必ずバイタルを再検してください。',
+                badge: 'STEP 5 / 処置QRスキャン',
+                title: '実物持参後に処置QRをスキャン',
+                description: '「処置を実施する」から処置スキャン画面へ進み、模擬患者のスマホに表示された処置QRを読み取って処置タイマーを開始します。',
+                warningTip: '模擬患者は「実物物品を持参したこと」を目で確認（現物視認）してから処置QRを提示します。必ず実物を手配してください。',
+            },
+            {
+                path: '/training/patient/1',
+                selector: '[data-tour="patient-vitals"]',
+                badge: 'STEP 6 / 搬出前の最終確認',
+                title: '搬出前には必ずバイタルを再検！',
+                description: '病棟・手術室・他院転送などへの搬出を決めたら、送り出す直前に最新のバイタルを再確認してください。到着完了操作は模擬患者役が行います。',
+                warningTip: '【超重要】搬出前バイタル未確認のまま移動すると、移動中に急変・CPAに至る危険があり、事後振り返りでも集計されます。',
             },
         ],
     },
@@ -80,7 +94,7 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
                 selector: '[data-tour="actor-list"]',
                 badge: 'STEP 1 / 担当患者選択',
                 title: '割り当てられた患者番号をタップ',
-                description: 'スタッフから指示された自分の患者番号（1番、2番…）を選んで、模擬患者用の待機・演技画面を開きます。',
+                description: '運営スタッフから指示された自分の患者番号（1番、2番…）を選んで、模擬患者用の待機・演技画面を開きます。',
             },
             {
                 path: '/training/actor/1',
@@ -91,24 +105,34 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
             },
             {
                 path: '/training/actor/1',
+                selector: '[data-tour="actor-acting-btn"]',
+                badge: 'STEP 3 / 演技内容の確認',
+                title: '演技すべき内容は画面を見れば分かります！',
+                description: 'このオレンジ色のボタンを押すと、目・声・動き・痛がり方や今の容態など「どう演技すればよいか」が分かりやすく表示されます。時間経過や処置による変化も自動更新されます。',
+                warningTip: 'この画面は模擬患者さん専用です。医療スタッフには見せずに、ご自身で演技の参考にしてください。',
+            },
+            {
+                path: '/training/actor/1',
                 selector: '[data-tour="actor-vitals-btn"]',
-                badge: 'STEP 3 / バイタル演技',
+                badge: 'STEP 4 / バイタル演技',
                 title: '脈拍・呼吸アニメーションを提示',
-                description: '「脈をみます」「呼吸をみます」と声をかけられたら、専用ボタンで現在の容態に合わせた拍動・呼吸を画面で見せます。',
+                description: '「脈をみます」「呼吸をみます」と声をかけられたら、専用ボタンで現在の容態に合わせた拍動・呼吸アニメーションを相手に見せます。',
             },
             {
                 path: '/training/actor/1',
                 selector: '[data-tour="actor-treatment-qr"]',
-                badge: 'STEP 4 / 処置・物品QR',
-                title: '【重要】現物を視認してからQRを出す',
-                description: '医療スタッフが実物の物品（輸液セット等）を持参したことを目で確認してから、このボタンで処置QRを表示してスキャンさせます。',
+                badge: 'STEP 5 / 処置・物品QR',
+                title: '現物を視認してから処置QRを出す',
+                description: '医療スタッフから処置や物品を求められたら、このボタンから該当する処置・物品を選び、大画面QRを相手のスマホでスキャンさせます。',
+                warningTip: '【必須ルール】医療スタッフが病院内から実物物品を持参したことを「目で確認（現物視認）」してからQRを出してください。',
             },
             {
                 path: '/training/actor/1',
                 selector: '[data-tour="actor-finish-btn"]',
-                badge: 'STEP 5 / 目的地到着・終了',
+                badge: 'STEP 6 / 目的地到着・終了',
                 title: '目的地に到着したら訓練終了を確定',
-                description: '病棟・手術室・退場口など案内された目的地に「実際に到着してから」このボタンを押し、行き先を選んで終了します。',
+                description: '病棟・手術室・退場口など案内された目的地に「実際に到着してから」この緑のボタンを押し、行き先を選んで終了します。',
+                warningTip: '目的地に到着するまでの間も悪化は進行します。到着を確定することでバイタルが安全に固定され、訓練終了となります。',
             },
         ],
     },
@@ -122,24 +146,45 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
             {
                 path: '/admin',
                 selector: '[data-tour="admin-root"]',
-                badge: 'STEP 1 / 管理画面',
-                title: '管理画面（運営コンソール）',
-                description: '運営パスワードでログインすると、セッション作成・リアルタイム監視ダッシュボード・患者マスター編集・CSV/スプレッドシート出力が行えます。',
-                fallbackNote: '未ログインの場合はパスワード入力画面が表示されます。',
+                badge: 'STEP 1 / 開始準備',
+                title: '管理画面ログインとセッション作成',
+                description: '運営パスワードでログイン後、「新規訓練セッション作成」で本日の訓練名・投入患者数・トリアージ比率・処置拘束時間（分）を設定して訓練を開始します。',
+                fallbackNote: '未ログインの場合はパスワード入力画面が表示されます。ログイン後に各タブが操作できます。',
+            },
+            {
+                path: '/admin',
+                selector: '[data-tour="admin-root"]',
+                badge: 'STEP 2 / リアルタイム監視',
+                title: '運営ダッシュボードで全体を客観監視',
+                description: 'ダッシュボードでは「投入数・トリアージ進捗」「搬出完了数と行き先内訳KPI（病棟・手術室・ICU・帰宅等）」をリアルタイムに把握できます。',
+            },
+            {
+                path: '/admin',
+                selector: '[data-tour="admin-root"]',
+                badge: 'STEP 3 / 急変・ログ監視',
+                title: '症例別ステータスと急変アラート',
+                description: '各患者の進行状況（初期状態／処置中／完了）やバイタル推移、処置遅れによる急変アラート、秒単位のアクティビティストリームを一覧監視します。',
+            },
+            {
+                path: '/admin',
+                selector: '[data-tour="admin-root"]',
+                badge: 'STEP 4 / シナリオ編集',
+                title: '患者マスター・線形悪化・演技指導メモ',
+                description: 'オリジナル症例の追加・編集が可能です。時間経過による線形悪化（ショック/CPA）や蘇生リカバリー可否、模擬患者画面に最優先表示される「演技指導メモ」を設定できます。',
+            },
+            {
+                path: '/admin',
+                selector: '[data-tour="admin-root"]',
+                badge: 'STEP 5 / 振り返り出力',
+                title: '訓練終了・デブリーフィングとデータ出力',
+                description: '「訓練終了」で全記録を確定すると、搬出前バイタル未再検や移動中急変の自動集計サマリーが表示されます。Googleスプレッドシート連携や詳細CSV出力もワンクリックです。',
             },
             {
                 path: '/qr-generator',
                 selector: '[data-tour="qr-generator-root"]',
-                badge: 'STEP 2 / QR一括印刷',
-                title: 'QRコード印刷・掲示ツール',
-                description: '会場掲示用の参加QRコードや、必要に応じて患者・検査オーダー用QRコードをまとめて印刷・表示できます。',
-            },
-            {
-                path: '/',
-                selector: '[data-tour="launcher-root"]',
-                badge: 'STEP 3 / トップ画面',
-                title: 'トップ画面からいつでもアクセス',
-                description: '参加用QRコードの表示、管理画面、操作マニュアル、知識ライブラリへここから素早く移動できます。',
+                badge: 'STEP 6 / QR印刷・掲示',
+                title: 'QRコード印刷・会場掲示ツール',
+                description: '会場スクリーン投影用・印刷掲示用の参加QRコードや、必要に応じて患者・検査オーダー用QRコードをまとめて出力できます。',
             },
         ],
     },
@@ -241,7 +286,7 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
     }, [activeCourse, currentStepIndex, location.pathname, navigate])
 
-    // 対象DOM要素を検索してスポットライト座標を更新
+    // 対象DOM要素を検索してスポットライト座標を更新（見切れ防止補正付き）
     useEffect(() => {
         if (!isTourActive || !currentStep) {
             setTargetRect(null)
@@ -252,25 +297,37 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         let attempts = 0
         const maxAttempts = 25
 
+        const computeRect = (el: HTMLElement): SpotlightRect | null => {
+            const r = el.getBoundingClientRect()
+            if (r.width <= 0 || r.height <= 0) return null
+            const pad = 6
+            const top = Math.max(6, r.top - pad)
+            const left = Math.max(6, r.left - pad)
+            const maxBottom = window.innerHeight - 6
+            const bottom = Math.min(maxBottom, r.bottom + pad)
+            const width = Math.min(window.innerWidth - 12, r.width + pad * 2)
+            const height = Math.max(24, bottom - top)
+            return { top, left, width, height }
+        }
+
         const measure = () => {
             if (cancelled) return
             const el = document.querySelector(currentStep.selector) as HTMLElement | null
             if (el) {
                 el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-                const updateRect = () => {
+                setTimeout(() => {
                     if (cancelled) return
                     const r = el.getBoundingClientRect()
-                    if (r.width > 0 && r.height > 0) {
-                        const pad = 6
-                        setTargetRect({
-                            top: Math.max(4, r.top - pad),
-                            left: Math.max(4, r.left - pad),
-                            width: Math.min(window.innerWidth - 8, r.width + pad * 2),
-                            height: Math.min(window.innerHeight - 8, r.height + pad * 2),
-                        })
+                    // ボトムナビ等で下端が見切れる場合は追加スクロール
+                    const safeBottom = window.innerHeight - 96
+                    if (r.bottom > safeBottom) {
+                        window.scrollBy({ top: r.bottom - safeBottom + 16, behavior: 'smooth' })
                     }
-                }
-                setTimeout(updateRect, 260)
+                    setTimeout(() => {
+                        if (cancelled) return
+                        setTargetRect(computeRect(el))
+                    }, 220)
+                }, 260)
                 return
             }
             attempts += 1
@@ -286,16 +343,7 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const handleReposition = () => {
             const el = document.querySelector(currentStep.selector) as HTMLElement | null
             if (!el) return
-            const r = el.getBoundingClientRect()
-            if (r.width > 0 && r.height > 0) {
-                const pad = 6
-                setTargetRect({
-                    top: Math.max(4, r.top - pad),
-                    left: Math.max(4, r.left - pad),
-                    width: Math.min(window.innerWidth - 8, r.width + pad * 2),
-                    height: Math.min(window.innerHeight - 8, r.height + pad * 2),
-                })
-            }
+            setTargetRect(computeRect(el))
         }
 
         window.addEventListener('resize', handleReposition)
@@ -309,18 +357,20 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         }
     }, [isTourActive, currentStep, location.pathname])
 
-    // ツールチップの配置計算（対象が上半分なら下、下半分なら上に配置）
+    // ツールチップの配置計算（対象要素と絶対に重ならない広い側へ配置）
     const getTooltipStyle = (): React.CSSProperties => {
         const base: React.CSSProperties = {
             position: 'fixed',
             left: '50%',
             transform: 'translateX(-50%)',
             width: 'min(92vw, 400px)',
+            maxHeight: '72vh',
+            overflowY: 'auto',
             zIndex: 100002,
             backgroundColor: '#ffffff',
             borderRadius: '16px',
-            padding: '1rem 1.1rem',
-            boxShadow: '0 20px 45px rgba(15, 23, 42, 0.45)',
+            padding: '0.95rem 1.05rem',
+            boxShadow: '0 20px 45px rgba(15, 23, 42, 0.48)',
             border: `2px solid ${activeCourse?.accentColor || '#2563eb'}`,
         }
 
@@ -332,14 +382,23 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             }
         }
 
-        const centerY = targetRect.top + targetRect.height / 2
         const viewportH = window.innerHeight
-        if (centerY < viewportH * 0.5) {
-            const topPos = Math.min(viewportH - 250, targetRect.top + targetRect.height + 14)
-            return { ...base, top: `${Math.max(16, topPos)}px` }
+        const spaceAbove = targetRect.top
+        const spaceBelow = viewportH - (targetRect.top + targetRect.height)
+
+        // 要素が画面の大部分を占める場合は下部固定
+        if (targetRect.height > viewportH * 0.65) {
+            return { ...base, bottom: '18px' }
+        }
+
+        if (spaceBelow >= spaceAbove && spaceBelow >= 210) {
+            const topPos = Math.min(viewportH - 220, targetRect.top + targetRect.height + 12)
+            return { ...base, top: `${Math.max(14, topPos)}px` }
+        } else if (spaceAbove >= 210) {
+            const bottomPos = Math.min(viewportH - 220, viewportH - targetRect.top + 12)
+            return { ...base, bottom: `${Math.max(14, bottomPos)}px` }
         } else {
-            const bottomPos = Math.min(viewportH - 250, viewportH - targetRect.top + 14)
-            return { ...base, bottom: `${Math.max(16, bottomPos)}px` }
+            return { ...base, top: '14px' }
         }
     }
 
@@ -396,7 +455,7 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                     {/* 解説ツールチップカード */}
                     <div style={getTooltipStyle()} role="dialog" aria-modal="true">
                         {/* ヘッダー行 */}
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.5rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.45rem' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                 <span style={{
                                     backgroundColor: activeCourse.accentColor,
@@ -436,29 +495,46 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                         </div>
 
                         {/* タイトル・本文 */}
-                        <h3 style={{ margin: '0 0 0.4rem', fontSize: '1.02rem', fontWeight: 800, color: '#0f172a', lineHeight: 1.35 }}>
+                        <h3 style={{ margin: '0 0 0.35rem', fontSize: '1rem', fontWeight: 800, color: '#0f172a', lineHeight: 1.35 }}>
                             {currentStep.title}
                         </h3>
-                        <p style={{ margin: '0 0 0.65rem', fontSize: '0.84rem', color: '#334155', lineHeight: 1.6 }}>
+                        <p style={{ margin: '0 0 0.6rem', fontSize: '0.83rem', color: '#334155', lineHeight: 1.6 }}>
                             {currentStep.description}
                         </p>
 
+                        {/* 現場の最重要ルール・注意点ボックス */}
+                        {currentStep.warningTip && (
+                            <div style={{
+                                fontSize: '0.77rem',
+                                color: '#92400e',
+                                backgroundColor: '#fffbeb',
+                                border: '1.5px solid #f59e0b',
+                                borderRadius: '8px',
+                                padding: '0.5rem 0.65rem',
+                                marginBottom: '0.6rem',
+                                lineHeight: 1.5,
+                                fontWeight: 700,
+                            }}>
+                                ⚠️ {currentStep.warningTip}
+                            </div>
+                        )}
+
                         {currentStep.fallbackNote && (
                             <div style={{
-                                fontSize: '0.74rem',
+                                fontSize: '0.73rem',
                                 color: '#475569',
                                 backgroundColor: '#f8fafc',
                                 border: '1px solid #e2e8f0',
                                 borderRadius: '8px',
                                 padding: '0.4rem 0.6rem',
-                                marginBottom: '0.65rem',
+                                marginBottom: '0.6rem',
                             }}>
                                 ℹ️ {currentStep.fallbackNote}
                             </div>
                         )}
 
-                        {/* 進捗ドット */}
-                        <div style={{ display: 'flex', gap: '4px', marginBottom: '0.75rem' }}>
+                        {/* 進捗バー */}
+                        <div style={{ display: 'flex', gap: '4px', marginBottom: '0.7rem' }}>
                             {activeCourse.steps.map((_, idx) => (
                                 <div
                                     key={idx}

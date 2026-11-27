@@ -271,6 +271,7 @@ const PatientActorPage: React.FC = () => {
                         {/* 第2階層（模擬患者専用・演技＆状態確認）へ入るボタン */}
                         <button
                             type="button"
+                            data-tour="actor-acting-btn"
                             onClick={() => setViewLayer('private')}
                             style={{
                                 width: '100%',
@@ -647,7 +648,7 @@ const PatientActorPage: React.FC = () => {
                         </p>
                     </div>
                 ) : (
-                    <div style={{ marginTop: '1.25rem', paddingTop: '1rem', borderTop: '1px dashed var(--gray-300)' }} data-tour="actor-finish-btn">
+                    <div style={{ marginTop: '1.25rem', paddingTop: '1rem', paddingBottom: '6.5rem', borderTop: '1px dashed var(--gray-300)' }} data-tour="actor-finish-btn">
                         <p style={{ textAlign: 'center', fontSize: '0.78rem', color: 'var(--gray-500)', margin: '0 0 0.5rem' }}>
                             ※案内された病棟・手術室・退場口等に到着したら以下をタップ
                         </p>

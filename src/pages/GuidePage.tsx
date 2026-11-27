@@ -164,7 +164,7 @@ const TourLaunchBanner: React.FC<{
     }}>
         <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'inline-block', fontSize: '0.68rem', fontWeight: 800, backgroundColor: 'rgba(255,255,255,0.22)', padding: '0.15rem 0.5rem', borderRadius: '9999px', marginBottom: '0.3rem' }}>
-                ✨ 実画面スポットライトガイド（全{stepsCount}ステップ）
+                ✨ 1分でわかる画面ツアー（全{stepsCount}ステップ）
             </div>
             <div style={{ fontSize: '0.95rem', fontWeight: 800, lineHeight: 1.3 }}>
                 {title}
@@ -190,7 +190,7 @@ const TourLaunchBanner: React.FC<{
                 flexShrink: 0,
             }}
         >
-            ツアー開始 ▶
+            スタート ▶
         </button>
     </div>
 )
@@ -270,7 +270,7 @@ export const GuidePage: React.FC = () => {
                         役割別ビジュアル操作ガイド
                     </h1>
                     <p style={{ fontSize: '0.8rem', margin: 0, opacity: 0.92, lineHeight: '1.5' }}>
-                        読むだけでなく、実際の画面をスポットライトで巡るガイドツアーで直感的に操作を確認できます。
+                        読むだけでなく、実際の画面を見ながら1分で操作を覚えられる画面ツアー付きです。
                     </p>
                 </div>
 
@@ -564,20 +564,77 @@ export const GuidePage: React.FC = () => {
                             ]}
                         />
 
-                        {/* 模擬患者の役割概要 */}
+                        {/* 模擬患者の役割概要・演技のお願い */}
                         <div style={{
                             backgroundColor: '#fffbeb',
                             border: '2px solid #f59e0b',
                             borderRadius: '14px',
-                            padding: '0.95rem 1rem',
+                            padding: '1rem',
                         }}>
-                            <div style={{ fontWeight: 800, color: '#b45309', fontSize: '0.92rem', marginBottom: '0.35rem' }}>
+                            <div style={{ fontWeight: 800, color: '#b45309', fontSize: '0.95rem', marginBottom: '0.4rem' }}>
                                 🎭 模擬患者役（傷病者役）の大切な役割
                             </div>
-                            <div style={{ fontSize: '0.82rem', color: '#78350f', lineHeight: 1.6 }}>
-                                模擬患者役は、<strong>訓練のリアルな進行と終了判定を担う極めて重要な役割</strong>です。スマホ画面は「医療スタッフに見せる画面（QR・脈・呼吸）」と「自分だけが見る演技指示画面」の2つを切り替えて使います。
+                            <div style={{ fontSize: '0.83rem', color: '#78350f', lineHeight: 1.65 }}>
+                                模擬患者役は、訓練のリアリティと終了判定を担う極めて重要な役割です。<br />
+                                医療スタッフが本番さながらの緊張感で診察できるよう、<strong>恥ずかしがらず、可能な限り「表情（苦悶顔）・セリフ・声色・呼吸の苦しさ・痛みへの反応」まで思い切って演じてください！</strong><br />
+                                <strong>医療知識は一切不要</strong>です。アプリの画面を見れば「こう聞かれたらこう返す」「こう触られたらこう動く」がそのまま書いてあるので、初めての方でも簡単に演じられます。
                             </div>
                         </div>
+
+                        {/* アクター 演技ガイド詳細（アプリを見ればそのままできる！） */}
+                        <AccordionCard
+                            icon="🎬"
+                            badgeColor="#ea580c"
+                            accentBorder="#fb923c"
+                            title="演技のしかた（アプリを見ればそのままできます！）"
+                            summary="目・声・体の動き・部位別の痛み・呼吸・質問回答まで具体的に自動表示"
+                            defaultOpen={true}
+                        >
+                            <p style={{ margin: '0 0 0.7rem' }}>
+                                画面内のオレンジ色ボタン<strong>「🎭 演技のしかた・今の自分の状態を見る」</strong>（模擬患者さん専用画面）を開くと、専門用語を使わず、今やるべき演技がそのまま言葉で表示されます。
+                            </p>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                                <div style={{ backgroundColor: '#eff6ff', borderLeft: '4px solid #2563eb', borderRadius: '8px', padding: '0.6rem 0.75rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#1d4ed8', fontSize: '0.84rem', marginBottom: '0.15rem' }}>
+                                        👁️ 目の開け方（意識の確認・開眼）
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#334155' }}>
+                                        「声をかけられたときだけ目を開ける」「肩を強く叩かれたときだけうっすら開ける」「何をされても絶対に目を開けない」など、刺激に応じた目の反応が具体的に書いてあります。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#fef2f2', borderLeft: '4px solid #dc2626', borderRadius: '8px', padding: '0.6rem 0.75rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#b91c1c', fontSize: '0.84rem', marginBottom: '0.15rem' }}>
+                                        🗣️ 声・話し方（見当識・会話のしかた）
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#334155' }}>
+                                        「『ここどこですか？』と混乱したように曖昧に答える」「『痛い…』など単語だけ」「『うぅ…』とうめき声だけ」「完全無言」など、話しかけられたときの返し方が明確に表示されます。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#ecfdf5', borderLeft: '4px solid #059669', borderRadius: '8px', padding: '0.6rem 0.75rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#047857', fontSize: '0.84rem', marginBottom: '0.15rem' }}>
+                                        💪 体の動かし方・触られたときの反応（麻痺・運動）
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#334155' }}>
+                                        「『手を握って』と言われたら指示通りに動かす」「痛い場所を押されたら手で払いのける」「体をビクッと引っ込める」「ピクリとも動かない」など、触診や指示への反応がそのまま分かります。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#fff7ed', borderLeft: '4px solid #f97316', borderRadius: '8px', padding: '0.6rem 0.75rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#c2410c', fontSize: '0.84rem', marginBottom: '0.15rem' }}>
+                                        🩹 部位別の痛み反応・呼吸のしかた・質問Q&amp;A
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#334155' }}>
+                                        頭・胸・お腹・骨盤・手足のどこを触られたら痛がるか、肩を上下させて苦しそうに息をするか、さらに「アレルギーは？」「何がありましたか？」と質問されたときの答え方（Q&amp;A）もそのまま表示されます。
+                                    </div>
+                                </div>
+                            </div>
+                            <div style={{ marginTop: '0.7rem', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.55rem 0.75rem', fontSize: '0.79rem', color: '#475569' }}>
+                                🔄 <strong>時間経過や処置に合わせて自動更新！</strong><br />
+                                容態が悪化したり、鎮静・気管挿管などの処置が行われると、画面の演技指示も自動で切り替わります（医療スタッフにはこの専用画面を見せないでください）。
+                            </div>
+                        </AccordionCard>
 
                         {/* アクター STEP 1 */}
                         <AccordionCard

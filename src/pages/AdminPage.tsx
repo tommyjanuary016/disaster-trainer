@@ -28,6 +28,7 @@ import { UsageAnalyticsPanel } from '../components/UsageAnalyticsPanel'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { parseCSV, mapCSVToPatients, exportCSV, exportMasterCSV } from '../lib/csv'
 import DashboardTab from '../components/DashboardTab'
+import { useGuideTour } from '../components/GuideTourProvider'
 import { SessionPatientSheetTab } from '../components/SessionPatientSheetTab'
 import { exportToGoogleSheets } from '../lib/sheetsExport'
 import { PROCEDURE_NAMES } from './TreatmentScanPage'
@@ -72,6 +73,25 @@ const AdminPage: React.FC = () => {
     const [showMasterAll, setShowMasterAll] = useState(false)
     const [activeSessionsList, setActiveSessionsList] = useState<TrainingSession[]>([])
     const [adminView, setAdminView] = useState<'home' | 'master' | 'session'>('home')
+    const { isTourActive, activeCourseId, currentStepIndex } = useGuideTour()
+    const isControllerTour = isTourActive && activeCourseId === 'controller'
+
+    // コントローラーガイドツアー中はステップに合わせて管理画面のビュー・タブを自動切替（閲覧専用プレビュー）
+    useEffect(() => {
+        if (!isControllerTour) return
+        if (currentStepIndex === 0) {
+            setAdminView('home')
+        } else if (currentStepIndex === 1 || currentStepIndex === 2) {
+            setAdminView('session')
+            setActiveTab('dashboard')
+        } else if (currentStepIndex === 3) {
+            setAdminView('master')
+            setActiveTab('patients')
+        } else if (currentStepIndex === 4) {
+            setAdminView('session')
+            setActiveTab('settings')
+        }
+    }, [isControllerTour, currentStepIndex])
     const [isCleanupModalOpen, setIsCleanupModalOpen] = useState(false)
     const [allPatientsForCleanup, setAllPatientsForCleanup] = useState<Patient[]>([])
     const location = useLocation()
@@ -611,7 +631,7 @@ const AdminPage: React.FC = () => {
         document.body.removeChild(link)
     }
 
-    if (!isAuthenticated) {
+    if (!isAuthenticated && !isControllerTour) {
         return (
             <div style={{
                 position: 'fixed',
@@ -1302,7 +1322,7 @@ const AdminPage: React.FC = () => {
                     />
                 ) : adminView === 'home' ? (
                     <>
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '1rem', marginTop: '0.5rem' }}>
+                    <div data-tour="admin-home" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '1rem', marginTop: '0.5rem' }}>
                         {/* 準備中セッション一覧 */}
                         {activeSessionsList.filter(s => s.status === 'preparing').map(prep => (
                             <div
@@ -1543,11 +1563,13 @@ const AdminPage: React.FC = () => {
                         </div>
 
                         {activeTab === 'dashboard' ? (
-                            <DashboardTab patients={patients} sessionId={displaySessionId} isSessionEndedParent={sessionEnded} />
+                            <div data-tour="admin-dashboard">
+                                <DashboardTab patients={patients} sessionId={displaySessionId} isSessionEndedParent={sessionEnded} />
+                            </div>
                         ) : activeTab === 'sheet' ? (
                             <SessionPatientSheetTab patients={patients} session={currentSessionMeta} sessionTitle={currentSessionTitle} />
                         ) : activeTab === 'settings' ? (
-                            <div className="card card--elevated">
+                            <div className="card card--elevated" data-tour="admin-settings">
                                 <h3 className="card__title">Google Sheets 連携 (GAS Webhook)</h3>
                                 <p style={{ fontSize: '0.9rem', color: 'var(--gray-600)', marginBottom: '1rem' }}>
                                     Google Apps Script の Web アプリURLを設定することで、現在の患者データをスプレッドシートへエクスポートできます。

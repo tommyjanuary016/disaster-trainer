@@ -141,26 +141,26 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
         name: 'コントローラー（運営）ツアー',
         icon: '🛰️',
         accentColor: '#0f172a',
-        useExperienceMode: false,
+        useExperienceMode: true,
         steps: [
             {
                 path: '/admin',
-                selector: '[data-tour="admin-root"]',
+                selector: '[data-tour="admin-home"]',
                 badge: 'STEP 1 / 開始準備',
-                title: '管理画面ログインとセッション作成',
+                title: '管理画面ホームとセッション作成',
                 description: '運営パスワードでログイン後、「新規訓練セッション作成」で本日の訓練名・投入患者数・トリアージ比率・処置拘束時間（分）を設定して訓練を開始します。',
-                fallbackNote: '未ログインの場合はパスワード入力画面が表示されます。ログイン後に各タブが操作できます。',
+                fallbackNote: 'ツアー専用の閲覧プレビュー（体験用デモデータ）を表示しています。終了すると通常の保護画面に戻ります。',
             },
             {
                 path: '/admin',
-                selector: '[data-tour="admin-root"]',
+                selector: '[data-tour="admin-dashboard"]',
                 badge: 'STEP 2 / リアルタイム監視',
                 title: '運営ダッシュボードで全体を客観監視',
                 description: 'ダッシュボードでは「投入数・トリアージ進捗」「搬出完了数と行き先内訳KPI（病棟・手術室・ICU・帰宅等）」をリアルタイムに把握できます。',
             },
             {
                 path: '/admin',
-                selector: '[data-tour="admin-root"]',
+                selector: '[data-tour="admin-dashboard"]',
                 badge: 'STEP 3 / 急変・ログ監視',
                 title: '症例別ステータスと急変アラート',
                 description: '各患者の進行状況（初期状態／処置中／完了）やバイタル推移、処置遅れによる急変アラート、秒単位のアクティビティストリームを一覧監視します。',
@@ -174,7 +174,7 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
             },
             {
                 path: '/admin',
-                selector: '[data-tour="admin-root"]',
+                selector: '[data-tour="admin-settings"]',
                 badge: 'STEP 5 / 振り返り出力',
                 title: '訓練終了・デブリーフィングとデータ出力',
                 description: '「訓練終了」で全記録を確定すると、搬出前バイタル未再検や移動中急変の自動集計サマリーが表示されます。Googleスプレッドシート連携や詳細CSV出力もワンクリックです。',
@@ -421,6 +421,16 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
             {isTourActive && activeCourse && currentStep && (
                 <>
+                    {/* ツアー中の背景誤操作防止ガード（閲覧専用ロック） */}
+                    <div
+                        style={{
+                            position: 'fixed',
+                            inset: 0,
+                            zIndex: 99999,
+                            backgroundColor: 'transparent',
+                        }}
+                    />
+
                     {/* 暗幕オーバーレイ（ターゲット未検出時は全面暗幕） */}
                     {!targetRect && (
                         <div

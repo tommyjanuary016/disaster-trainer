@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { fetchPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
 import { Patient } from '../types/patient'
@@ -194,13 +194,14 @@ const TreatmentScanPage: React.FC = () => {
 
     const [isCameraActive, setIsCameraActive] = useState(false)
     const [cameraError, setCameraError] = useState<any>(null)
+    const handleScanRef = useRef<(text: string) => void>(() => {})
 
     useEffect(() => {
-        if (showModal || !isCameraActive) return
+        if (showModal || activeTab !== 'qr' || !isCameraActive) return
 
         setCameraError(null)
         const stopScanner = startRobustQRScanner('treatment-reader', (decodedText) => {
-            handleScan(decodedText)
+            handleScanRef.current(decodedText)
         }, (err) => {
             console.error('Treatment scanner error:', err)
             setCameraError(err)
@@ -209,7 +210,7 @@ const TreatmentScanPage: React.FC = () => {
         return () => {
             stopScanner()
         }
-    }, [patientId, showModal, hasVitalsOrExams, isCameraActive])
+    }, [patientId, showModal, activeTab, isCameraActive])
 
     /** 意識障害・気管挿管・鎮静により問診（AMPLE/背景聴取）が不能かチェック */
     const isAnamnesisBlocked = (p: Patient | null): { blocked: boolean; reason?: string } => {
@@ -374,6 +375,7 @@ const TreatmentScanPage: React.FC = () => {
         setTimerMinutes(resolved.defaultMinutes)
         setShowModal(true)
     }
+    handleScanRef.current = handleScan
 
     // 依存関係チェックヘルパー（手動入力画面用）
     const completedList = patient?.completed_treatments || []
@@ -469,6 +471,9 @@ const TreatmentScanPage: React.FC = () => {
                         roleWarning,
                         TEAM_REQUIRED_PROCEDURES.includes(pendingProcedure.treatment_id)
                             ? `👥 必要人数: 最低医師1名を含む2名以上が揃っているか確認してください。\n⏱️ 2名とも所定の時間（${pendingProcedure.defaultMinutes}分）この場に拘束されます。`
+                            : undefined,
+                        timerMinutes > 0 && pendingProcedure.treatment_id !== 'vitals' && pendingProcedure.treatment_id !== 'triage'
+                            ? '🚨 開始後はタイマー完了まで患者のそばを離れないでください。'
                             : undefined
                     ].filter(Boolean).join('\n\n') || undefined}
                 />
@@ -561,15 +566,16 @@ const TreatmentScanPage: React.FC = () => {
                             {!isCameraActive ? (
                                 <button
                                     type="button"
+                                    disabled={!patient}
                                     onClick={() => {
                                         soundEngine.playClickBeep()
                                         setIsCameraActive(true)
                                     }}
                                     className="button button--primary"
-                                    style={{ width: '100%', padding: '0.8rem', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                                    style={{ width: '100%', padding: '0.8rem', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', opacity: !patient ? 0.6 : 1 }}
                                 >
                                     <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                                    📷 カメラを起動する
+                                    {patient ? '📷 カメラを起動する' : '患者データ読み込み中...'}
                                 </button>
                             ) : (
                                 <button

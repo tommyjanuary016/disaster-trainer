@@ -378,8 +378,8 @@ export const GuidePage: React.FC = () => {
                             icon="⚠️"
                             badgeColor="#f59e0b"
                             accentBorder="#f59e0b"
-                            title="本訓練の【最重要ルール】6か条"
-                            summary="紙カルテ共有・搬出前バイタル再検・実物持参・リロード復帰"
+                            title="本訓練の【最重要ルール】8か条"
+                            summary="紙カルテ共有・搬出前バイタル再検・複数人同時診療・処置中ベッドサイド残留・実物持参"
                             defaultOpen={true}
                         >
                             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.5rem', marginBottom: '0.75rem' }}>
@@ -387,6 +387,8 @@ export const GuidePage: React.FC = () => {
                                     { icon: '📝', text: '情報共有は紙カルテ・口頭で' },
                                     { icon: '💓', text: '搬出前は必ずバイタル再検' },
                                     { icon: '🩺', text: '診察・測定手技は手を抜かない' },
+                                    { icon: '👥', text: '診療エリアは複数人で同時診療OK' },
+                                    { icon: '🚨', text: '処置中は患者のそばを離れない' },
                                     { icon: '🎒', text: '物品・機材は院内から実物持参' },
                                     { icon: '👀', text: '模擬患者は現物視認後にQR提示' },
                                     { icon: '🔄', text: '不調時はまず画面リロード' },
@@ -420,6 +422,14 @@ export const GuidePage: React.FC = () => {
                                 <li style={{ marginBottom: '0.35rem' }}>
                                     <strong>診察・バイタル測定手技は決して手を抜かない！</strong><br />
                                     トリアージや診療エリアでは診察に伴う拘束時間（数分間）があり、アプリ画面上に所見や結果が少しずつ表示されていきます。画面をただ待つのではなく、実際の身体診察・バイタル測定手技を現場でしっかりと行いながら進めてください。
+                                </li>
+                                <li style={{ marginBottom: '0.35rem' }}>
+                                    <strong>診療エリアでは1人の患者に複数名のプレイヤーが同時診療できる！</strong><br />
+                                    医師・看護師が2人以上いれば、1人が胸部診察や問診を行っている間に、別のプレイヤーが静脈路確保や酸素投与など<strong>異なる診察・処置を同時並行で実施</strong>できます（同じ治療処置の重複は不可）。
+                                </li>
+                                <li style={{ marginBottom: '0.35rem' }}>
+                                    <strong>処置・観察タイマー作動中は患者のそばを離れない！</strong><br />
+                                    処置や身体診察を開始したら、タイマーが完了するまでその患者のベッドサイドに留まり、実際の手技・観察を続けてください。
                                 </li>
                                 <li style={{ marginBottom: '0.35rem' }}>
                                     <strong>物品・機材は病院内から実物を探して持参する！</strong><br />
@@ -488,9 +498,22 @@ export const GuidePage: React.FC = () => {
                                 <div>
                                     1. ベッドサイドで模擬患者の「患者QR」をスキャンします。診察開始に伴う拘束時間（数分間）の間に、<strong>画面上にバイタルや系統的診察所見（頭部〜四肢・FAST・AMPLE）が少しずつ表示</strong>されていきます。この間、<strong>診察手技は決して手を抜かず、実際の身体診察やアセスメントを現場でしっかり実施</strong>してください。<br />
                                     2. 必要な医療機器・処置資材（輸液セット、固定具など）を<strong>病院内から実際に探してベッドサイドに持参</strong>する。<br />
-                                    3. 模擬患者に実物を見せ、<strong>模擬患者のスマホに出してもらった処置QRをスキャン</strong>して処置タイマーを開始！<br />
+                                    3. 模擬患者に実物を見せ、<strong>模擬患者のスマホに出してもらった処置QRをスキャン</strong>して処置タイマーを開始！<strong>タイマー終了までは患者のそばを離れず、実際の手技をその場で行ってください。</strong><br />
                                     4. タイマー終了後、安定化バイタルを確認します。<br />
                                     5. <strong>搬出前の最終確認【重要】</strong>：病棟・手術室・他院転送などへの搬出を決定したら、<strong>必ず搬出直前のバイタルを再検・確認した上で、模擬患者を目的地へ送り出します</strong>。到着完了の操作は模擬患者役が目的地の現場で行います。
+                                </div>
+                                <div style={{
+                                    marginTop: '0.6rem',
+                                    padding: '0.6rem 0.75rem',
+                                    backgroundColor: '#eff6ff',
+                                    border: '1px solid #93c5fd',
+                                    borderRadius: '8px',
+                                    fontSize: '0.78rem',
+                                    color: '#1e40af',
+                                    lineHeight: 1.55,
+                                }}>
+                                    👥 <strong>複数プレイヤーによる同時診療（並行対応）が可能！</strong><br />
+                                    診療エリアでは、<strong>1人の患者に対して複数の医師・看護師がそれぞれの端末から同時に診察・処置を進められます</strong>（例：Aさんが身体診察を進めている間に、Bさんが静脈路確保や酸素投与を並行実施）。重症患者ほどチームで手分けして対応しましょう。
                                 </div>
                             </div>
 

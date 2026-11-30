@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { parseQRCode } from '../types/qr'
 import { fetchPatientFlexible, activeSessionId, subscribeToTrainingSession, fetchActiveSessions, setActiveSession, subscribeToAllPatients } from '../lib/firestore'
@@ -8,6 +8,7 @@ import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
 import { useRole } from '../hooks/useRole'
 import { soundEngine } from '../lib/soundEngine'
+import { getPatientDisplayId, getPatientInitials, getPatientAgeGender } from '../lib/patientDisplay'
 
 const QRScannerPage: React.FC = () => {
     const navigate = useNavigate()
@@ -96,13 +97,15 @@ const QRScannerPage: React.FC = () => {
     }
 
     const [isCameraActive, setIsCameraActive] = useState(false)
+    const isHandlingScanRef = useRef(false)
+    const handleScanRef = useRef<(text: string) => void>(() => {})
 
     useEffect(() => {
         if (showModal || activeTab !== 'qr' || !isCameraActive) return
 
         setCameraError(null)
         const stopScanner = startRobustQRScanner('reader', (decodedText) => {
-            handleScan(decodedText)
+            handleScanRef.current(decodedText)
         }, (err) => {
             console.error('Camera init error:', err)
             setCameraError(err)
@@ -114,35 +117,42 @@ const QRScannerPage: React.FC = () => {
     }, [showModal, activeTab, isCameraActive])
 
     const handleScan = async (text: string) => {
-        let rawId = text
-        if (text.startsWith('patient:')) {
-            rawId = text.slice(8)
-        } else {
-            const parsed = parseQRCode(text)
-            if (parsed && parsed.type === 'patient') {
-                rawId = parsed.id
+        if (isHandlingScanRef.current) return
+        isHandlingScanRef.current = true
+        try {
+            let rawId = text
+            if (text.startsWith('patient:')) {
+                rawId = text.slice(8)
+            } else {
+                const parsed = parseQRCode(text)
+                if (parsed && parsed.type === 'patient') {
+                    rawId = parsed.id
+                }
             }
-        }
 
-        setError(null)
-        // 柔軟な患者ID検索を実行（ID, base_patient_id, 番号いずれも対応）
-        const patient = await fetchPatientFlexible(rawId)
-        
-        if (!patient) {
-            setError(`該当する患者が見つかりません (入力・読み取り値: ${rawId})`)
-            return
-        }
+            setError(null)
+            // 柔軟な患者ID検索を実行（ID, base_patient_id, 番号いずれも対応）
+            const patient = await fetchPatientFlexible(rawId)
+            
+            if (!patient) {
+                setError(`該当する患者が見つかりません (入力・読み取り値: ${rawId})`)
+                return
+            }
 
-        // アクティブなセッションがある場合、そのセッションに属しているかチェック
-        if (activeSessionId && patient.session_id && patient.session_id !== activeSessionId) {
-            setError('この患者は現在のセッションに参加していません。')
-            return
-        }
+            // アクティブなセッションがある場合、そのセッションに属しているかチェック
+            if (activeSessionId && patient.session_id && patient.session_id !== activeSessionId) {
+                setError('この患者は現在のセッションに参加していません。')
+                return
+            }
 
-        setPendingPatientId(String(patient.id))
-        setPendingPatient(patient)
-        setShowModal(true)
+            setPendingPatientId(String(patient.id))
+            setPendingPatient(patient)
+            setShowModal(true)
+        } finally {
+            isHandlingScanRef.current = false
+        }
     }
+    handleScanRef.current = handleScan
 
     const addRecentPatient = (patient: Patient) => {
         try {
@@ -490,8 +500,16 @@ const QRScannerPage: React.FC = () => {
                                             onClick={() => navigate(getPatientPath(p.id))}
                                         >
                                             <div>
-                                                <div style={{ fontWeight: 'bold', fontSize: '1.1rem', color: 'var(--gray-900)' }}>
-                                                    {Math.floor(p.age / 10) * 10}代 {p.gender === 'M' ? '男性' : '女性'}
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>
+                                                    <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: 'var(--primary)', backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', padding: '0.1rem 0.45rem', borderRadius: '6px' }}>
+                                                        ID: {getPatientDisplayId(p)}
+                                                    </span>
+                                                    <span style={{ fontSize: '0.95rem', fontWeight: 'bold', color: 'var(--gray-800)', letterSpacing: '0.03em' }}>
+                                                        {getPatientInitials(p.name)}
+                                                    </span>
+                                                </div>
+                                                <div style={{ fontWeight: 'bold', fontSize: '1.05rem', color: 'var(--gray-900)' }}>
+                                                    {getPatientAgeGender(p)}
                                                 </div>
                                             </div>
                                             <span style={{ fontSize: '0.85rem', color: 'var(--primary)', fontWeight: '600' }}>

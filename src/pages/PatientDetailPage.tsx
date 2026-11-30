@@ -203,7 +203,7 @@ const PatientDetailPage: React.FC = () => {
                         borderRadius: '10px',
                     }}>
                         <div style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#1d4ed8', marginBottom: '0.4rem' }}>
-                            ⏳ 現在この患者で進行中の診察・処置（同時対応可）
+                            ⏳ 他のスタッフが診察・処置を実施中（2人以上いれば別の診察・処置を同時に進められます）
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                             {runningActions.map(act => {
@@ -436,6 +436,15 @@ const PatientDetailPage: React.FC = () => {
                         </svg>
                         処置を実施する
                     </button>
+                    <p style={{
+                        margin: '0.2rem 0 0.25rem',
+                        fontSize: '0.78rem',
+                        color: '#475569',
+                        textAlign: 'center',
+                        lineHeight: 1.45,
+                    }}>
+                        💡 2人以上いれば、別の診察・処置を同時に進めることもできます（処置中は患者のそばを離れないでください）
+                    </p>
                     <button
                         className="button button--secondary"
                         onClick={() => navigate('/training')}

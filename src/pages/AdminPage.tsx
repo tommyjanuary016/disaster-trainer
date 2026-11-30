@@ -9,6 +9,7 @@ import {
     startTrainingSession,
     pauseTrainingSession,
     resumeTrainingSession,
+    updateSessionLockTimes,
     subscribeToAllPatients,
     subscribeToTrainingSession,
     SessionConfig,
@@ -67,6 +68,16 @@ const AdminPage: React.FC = () => {
     const [displaySessionId, setDisplaySessionId] = useState<string | null>(activeSessionId)
     const [currentSessionTitle, setCurrentSessionTitle] = useState<string | null>(null)
     const [currentSessionMeta, setCurrentSessionMeta] = useState<TrainingSession | null>(null)
+    const [editExamMinutes, setEditExamMinutes] = useState<number>(1)
+    const [editTreatmentMinutes, setEditTreatmentMinutes] = useState<number>(5)
+    const [isSavingLockTimes, setIsSavingLockTimes] = useState(false)
+
+    useEffect(() => {
+        if (currentSessionMeta) {
+            setEditExamMinutes(currentSessionMeta.examLockTimeMinutes ?? 1)
+            setEditTreatmentMinutes(currentSessionMeta.treatmentLockTimeMinutes ?? 5)
+        }
+    }, [currentSessionMeta?.id, currentSessionMeta?.examLockTimeMinutes, currentSessionMeta?.treatmentLockTimeMinutes])
     const [sessionEnded, setSessionEnded] = useState(false) // 訓練終了状態フラグ
     const [showShareModal, setShowShareModal] = useState(false)
     const [copySuccess, setCopySuccess] = useState(false)
@@ -1569,7 +1580,64 @@ const AdminPage: React.FC = () => {
                         ) : activeTab === 'sheet' ? (
                             <SessionPatientSheetTab patients={patients} session={currentSessionMeta} sessionTitle={currentSessionTitle} />
                         ) : activeTab === 'settings' ? (
-                            <div className="card card--elevated" data-tour="admin-settings">
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }} data-tour="admin-settings">
+                                {displaySessionId && (
+                                    <div className="card card--elevated">
+                                        <h3 className="card__title">⏱️ このセッションの拘束時間設定</h3>
+                                        <p style={{ fontSize: '0.88rem', color: 'var(--gray-600)', marginBottom: '1rem' }}>
+                                            作成済みのセッションでも、身体診察や治療処置のデフォルト拘束時間（分）をリアルタイムに変更できます。
+                                            変更後、各プレイヤー端末で次に開始する診察・処置から即時反映されます。
+                                        </p>
+                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
+                                            <div className="form-group" style={{ marginBottom: 0 }}>
+                                                <label className="form-label">身体診察・評価デフォルト拘束時間 (分)</label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.5"
+                                                    className="input"
+                                                    value={editExamMinutes}
+                                                    onChange={(e) => setEditExamMinutes(parseFloat(e.target.value) || 0)}
+                                                />
+                                                <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>頭頸部・胸部・腹骨盤・四肢・FAST・問診に適用（推奨: 1分）</span>
+                                            </div>
+                                            <div className="form-group" style={{ marginBottom: 0 }}>
+                                                <label className="form-label">治療処置デフォルト拘束時間 (分)</label>
+                                                <input
+                                                    type="number"
+                                                    min="0"
+                                                    step="0.5"
+                                                    className="input"
+                                                    value={editTreatmentMinutes}
+                                                    onChange={(e) => setEditTreatmentMinutes(parseFloat(e.target.value) || 0)}
+                                                />
+                                                <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>個別指定のない治療処置に適用</span>
+                                            </div>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            className="button button--primary"
+                                            disabled={isSavingLockTimes}
+                                            style={{ width: 'auto', padding: '0.55rem 1.4rem' }}
+                                            onClick={async () => {
+                                                if (!displaySessionId) return
+                                                setIsSavingLockTimes(true)
+                                                try {
+                                                    await updateSessionLockTimes(displaySessionId, editExamMinutes, editTreatmentMinutes)
+                                                    alert(`拘束時間を更新しました（身体診察: ${editExamMinutes}分 / 治療処置: ${editTreatmentMinutes}分）`)
+                                                } catch (e: any) {
+                                                    alert('更新に失敗しました: ' + (e?.message || e))
+                                                } finally {
+                                                    setIsSavingLockTimes(false)
+                                                }
+                                            }}
+                                        >
+                                            {isSavingLockTimes ? '保存中...' : '拘束時間設定を保存する'}
+                                        </button>
+                                    </div>
+                                )}
+
+                                <div className="card card--elevated">
                                 <h3 className="card__title">Google Sheets 連携 (GAS Webhook)</h3>
                                 <p style={{ fontSize: '0.9rem', color: 'var(--gray-600)', marginBottom: '1rem' }}>
                                     Google Apps Script の Web アプリURLを設定することで、現在の患者データをスプレッドシートへエクスポートできます。
@@ -1658,6 +1726,7 @@ const AdminPage: React.FC = () => {
                                     >
                                         GAS用スクリプトをコピー
                                     </button>
+                                </div>
                                 </div>
                             </div>
                         ) : (

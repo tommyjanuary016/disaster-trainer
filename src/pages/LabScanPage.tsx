@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { parseQRCode } from '../types/qr'
 import { fetchPatientFlexible, updatePatientFlags, subscribeToAllPatients, startTreatmentTimer } from '../lib/firestore'
@@ -6,6 +6,7 @@ import { Patient } from '../types/patient'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
 import { soundEngine } from '../lib/soundEngine'
+import { getPatientDisplayId, getPatientInitials, getPatientAgeGender } from '../lib/patientDisplay'
 
 const LabScanPage: React.FC = () => {
     const navigate = useNavigate()
@@ -16,13 +17,15 @@ const LabScanPage: React.FC = () => {
 
     const [isCameraActive, setIsCameraActive] = useState(false)
     const [cameraError, setCameraError] = useState<any>(null)
+    const isHandlingScanRef = useRef(false)
+    const handleScanRef = useRef<(text: string) => void>(() => {})
 
     useEffect(() => {
-        if (patient || !isCameraActive) return
+        if (patient || showPatientList || !isCameraActive) return
 
         setCameraError(null)
         const stopScanner = startRobustQRScanner('lab-reader', (decodedText) => {
-            handleScan(decodedText)
+            handleScanRef.current(decodedText)
         }, (err) => {
             console.error('Lab scanner error:', err)
             setCameraError(err)
@@ -31,7 +34,7 @@ const LabScanPage: React.FC = () => {
         return () => {
             stopScanner()
         }
-    }, [patient, isCameraActive])
+    }, [patient, showPatientList, isCameraActive])
 
     // セッション内の患者一覧を購読（患者ID手入力時の表示用）
     useEffect(() => {
@@ -42,25 +45,32 @@ const LabScanPage: React.FC = () => {
     }, [])
 
     const handleScan = async (text: string) => {
-        let rawId = text
-        if (text.startsWith('patient:')) {
-            rawId = text.slice(8)
-        } else {
-            const parsed = parseQRCode(text)
-            if (parsed && parsed.type === 'patient') {
-                rawId = parsed.id
+        if (isHandlingScanRef.current) return
+        isHandlingScanRef.current = true
+        try {
+            let rawId = text
+            if (text.startsWith('patient:')) {
+                rawId = text.slice(8)
+            } else {
+                const parsed = parseQRCode(text)
+                if (parsed && parsed.type === 'patient') {
+                    rawId = parsed.id
+                }
             }
-        }
 
-        setError(null)
-        const p = await fetchPatientFlexible(rawId)
-        if (p) {
-            soundEngine.playScanSuccess()
-            setPatient(p)
-        } else {
-            setError(`該当する患者が見つかりません (入力・読み取り値: ${rawId})`)
+            setError(null)
+            const p = await fetchPatientFlexible(rawId)
+            if (p) {
+                soundEngine.playScanSuccess()
+                setPatient(p)
+            } else {
+                setError(`該当する患者が見つかりません (入力・読み取り値: ${rawId})`)
+            }
+        } finally {
+            isHandlingScanRef.current = false
         }
     }
+    handleScanRef.current = handleScan
 
     const [selectedLabExam, setSelectedLabExam] = useState<string>('blood_test')
     const [isSubmitting, setIsSubmitting] = useState(false)
@@ -313,11 +323,11 @@ const LabScanPage: React.FC = () => {
                                     }}
                                     onClick={() => handleScan(`patient:${p.id}`)}
                                 >
-                                    <span style={{ fontSize: '0.95rem', fontWeight: 'bold' }}>
-                                        {p.name}
+                                    <span style={{ fontSize: '0.78rem', fontWeight: 'bold', color: 'var(--primary)', marginBottom: '0.15rem' }}>
+                                        ID: {getPatientDisplayId(p)} / {getPatientInitials(p.name)}
                                     </span>
-                                    <span style={{ fontSize: '0.8rem', color: 'var(--gray-600)' }}>
-                                        ({p.age}歳・{p.gender === 'M' ? '男性' : '女性'})
+                                    <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--gray-900)' }}>
+                                        {getPatientAgeGender(p)}
                                     </span>
                                 </button>
                             ))}

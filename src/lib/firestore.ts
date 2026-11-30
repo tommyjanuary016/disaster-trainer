@@ -1200,6 +1200,49 @@ export async function pauseTrainingSession(sessionId: string): Promise<void> {
 }
 
 // ------------------------------------------------------------------
+// 既存セッションの身体診察・治療処置デフォルト拘束時間を更新する
+// ------------------------------------------------------------------
+export async function updateSessionLockTimes(
+    sessionId: string,
+    examLockTimeMinutes: number,
+    treatmentLockTimeMinutes: number
+): Promise<void> {
+    if (USE_MOCK || !db) {
+        const meta = mockSessionStore.get(sessionId)
+        if (meta) {
+            const updated = {
+                ...meta,
+                examLockTimeMinutes,
+                treatmentLockTimeMinutes,
+                config: {
+                    ...(meta.config || {}),
+                    examLockTimeMinutes,
+                    treatmentLockTimeMinutes,
+                },
+            }
+            mockSessionStore.set(sessionId, updated)
+            updateSessionCache(updated)
+            notifyMockSessionListeners(sessionId)
+        }
+        return
+    }
+
+    const current = await fetchTrainingSession(sessionId)
+    const updatedConfig = {
+        ...(current?.config || {}),
+        examLockTimeMinutes,
+        treatmentLockTimeMinutes,
+    }
+    await updateDoc(doc(db, 'sessions', sessionId), {
+        examLockTimeMinutes,
+        treatmentLockTimeMinutes,
+        config: updatedConfig,
+    })
+    const updatedSession = await fetchTrainingSession(sessionId)
+    if (updatedSession) updateSessionCache(updatedSession)
+}
+
+// ------------------------------------------------------------------
 // 一時停止中のセッションを再開する（停止していた時間分だけ各種開始時刻をスライド）
 // ------------------------------------------------------------------
 export async function resumeTrainingSession(sessionId: string): Promise<void> {

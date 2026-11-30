@@ -132,7 +132,54 @@ const LockTimerOverlay: React.FC<LockTimerOverlayProps> = ({
                         </p>
                     </div>
                 ) : (
-                    <div className="lock-overlay__timer">{remainingDisplay}</div>
+                    <>
+                        <div className="lock-overlay__timer">{remainingDisplay}</div>
+
+                        {/* 処置中ベッドサイド残留の強烈プッシュバナー */}
+                        <div style={{
+                            margin: '0.75rem 0 0.6rem',
+                            padding: '0.9rem 1rem',
+                            backgroundColor: 'rgba(220, 38, 38, 0.28)',
+                            border: '2px solid #f87171',
+                            borderRadius: '12px',
+                            boxShadow: '0 0 18px rgba(239, 68, 68, 0.35)',
+                            textAlign: 'center',
+                        }}>
+                            <div style={{
+                                fontSize: '1.05rem',
+                                fontWeight: 900,
+                                color: '#ffffff',
+                                letterSpacing: '0.02em',
+                                marginBottom: '0.3rem',
+                            }}>
+                                🚨 処置中は患者のそばを離れないでください！
+                            </div>
+                            <div style={{
+                                fontSize: '0.82rem',
+                                color: '#fecaca',
+                                lineHeight: '1.45',
+                                fontWeight: 600,
+                            }}>
+                                タイマー終了までこの患者のベッドサイドに留まり、<br />
+                                実際の{isExam ? '身体診察・観察' : '処置手技'}を継続してください。
+                            </div>
+                        </div>
+
+                        {/* 2人以上での同時診療を仄めかすヒント */}
+                        <div style={{
+                            margin: '0 0 0.75rem',
+                            padding: '0.6rem 0.85rem',
+                            backgroundColor: 'rgba(56, 189, 248, 0.14)',
+                            border: '1px solid rgba(125, 211, 252, 0.45)',
+                            borderRadius: '10px',
+                            fontSize: '0.78rem',
+                            color: '#e0f2fe',
+                            lineHeight: '1.45',
+                            textAlign: 'left',
+                        }}>
+                            💡 <strong>2人以上いる場合</strong>：他のスタッフがいれば、別の端末から異なる診察・処置を<strong>同時に進めることもできます</strong>。
+                        </div>
+                    </>
                 )}
 
                 {/* 診察手技の場合はカウントダウン画面上で所見を段階表示 */}
@@ -191,11 +238,16 @@ const LockTimerOverlay: React.FC<LockTimerOverlayProps> = ({
                 </div>
 
                 {/* 離脱用CTA（下部固定） */}
-                <div style={{ marginTop: '2rem', display: 'flex', flexDirection: 'column', gap: '0.8rem', width: '100%', maxWidth: '300px', marginLeft: 'auto', marginRight: 'auto' }}>
+                <div style={{ marginTop: '1.5rem', display: 'flex', flexDirection: 'column', gap: '0.65rem', width: '100%', maxWidth: '300px', marginLeft: 'auto', marginRight: 'auto' }}>
+                    {remainingDisplay !== '00:00' && (
+                        <p style={{ margin: 0, fontSize: '0.72rem', color: '#fca5a5', lineHeight: 1.4 }}>
+                            ※完了までは原則この画面のまま患者のそばでお待ちください
+                        </p>
+                    )}
                     <button
                         onClick={() => navigate('/training')}
                         className="button button--secondary"
-                        style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', backgroundColor: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.3)' }}
+                        style={{ width: '100%', padding: '0.6rem', fontSize: '0.85rem', backgroundColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.85)', border: '1px solid rgba(255,255,255,0.25)' }}
                     >
                         患者選択に戻る
                     </button>
@@ -203,7 +255,7 @@ const LockTimerOverlay: React.FC<LockTimerOverlayProps> = ({
                         <button
                             onClick={() => navigate(`/training/patient/${patientId}`)}
                             className="button button--secondary"
-                            style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', backgroundColor: 'rgba(255,255,255,0.1)', color: 'white', border: '1px solid rgba(255,255,255,0.3)' }}
+                            style={{ width: '100%', padding: '0.6rem', fontSize: '0.85rem', backgroundColor: 'rgba(255,255,255,0.08)', color: 'rgba(255,255,255,0.85)', border: '1px solid rgba(255,255,255,0.25)' }}
                         >
                             患者ステータス画面へ戻る
                         </button>

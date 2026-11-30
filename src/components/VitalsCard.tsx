@@ -8,35 +8,16 @@ interface VitalsCardProps {
     isBlurred?: boolean
 }
 
-/** 異常値の閾値判定（簡易ハイライト用） */
-const isAbnormal = (key: keyof VitalSignStruct, val: number): boolean => {
-    switch (key) {
-        case 'sbp':  return val < 90 || val > 170
-        case 'hr':   return val < 50 || val > 120
-        case 'rr':   return val < 10 || val > 25
-        case 'spo2': return val < 94
-        case 'gcs_e': return val < 4
-        case 'gcs_v': return val < 5
-        case 'gcs_m': return val < 6
-        default:     return false
-    }
-}
-
 const VitalsGrid: React.FC<{ s: VitalSignStruct }> = ({ s }) => {
     const hasGCS = s.gcs_e !== undefined || s.gcs_v !== undefined || s.gcs_m !== undefined
     const gcsTotal = (s.gcs_e ?? 4) + (s.gcs_v ?? 5) + (s.gcs_m ?? 6)
-    const isGcsAbnormal = hasGCS && (
-        (s.gcs_e !== undefined && s.gcs_e < 4) ||
-        (s.gcs_v !== undefined && s.gcs_v < 5) ||
-        (s.gcs_m !== undefined && s.gcs_m < 6)
-    )
 
     return (
         <div className="vitals-grid">
             {/* 血圧は SBP/DBP を1セルにまとめる */}
             <div className="vitals-grid__cell">
                 <div className="vitals-grid__label">血圧</div>
-                <div className={`vitals-grid__value ${isAbnormal('sbp', s.sbp) ? 'vitals-grid__value--danger' : ''}`}>
+                <div className="vitals-grid__value">
                      {s.sbp}<span className="vitals-grid__sep">/</span>{s.dbp}
                 </div>
                 <div className="vitals-grid__unit">mmHg</div>
@@ -44,7 +25,7 @@ const VitalsGrid: React.FC<{ s: VitalSignStruct }> = ({ s }) => {
 
             <div className="vitals-grid__cell">
                 <div className="vitals-grid__label">HR</div>
-                <div className={`vitals-grid__value ${isAbnormal('hr', s.hr) ? 'vitals-grid__value--danger' : ''}`}>
+                <div className="vitals-grid__value">
                     {s.hr}
                 </div>
                 <div className="vitals-grid__unit">bpm</div>
@@ -52,7 +33,7 @@ const VitalsGrid: React.FC<{ s: VitalSignStruct }> = ({ s }) => {
 
             <div className="vitals-grid__cell">
                 <div className="vitals-grid__label">RR</div>
-                <div className={`vitals-grid__value ${isAbnormal('rr', s.rr) ? 'vitals-grid__value--danger' : ''}`}>
+                <div className="vitals-grid__value">
                     {s.rr}
                 </div>
                 <div className="vitals-grid__unit">/min</div>
@@ -60,7 +41,7 @@ const VitalsGrid: React.FC<{ s: VitalSignStruct }> = ({ s }) => {
 
             <div className="vitals-grid__cell">
                 <div className="vitals-grid__label">SpO2</div>
-                <div className={`vitals-grid__value ${isAbnormal('spo2', s.spo2) ? 'vitals-grid__value--danger' : ''}`}>
+                <div className="vitals-grid__value">
                     {s.spo2}
                 </div>
                 <div className="vitals-grid__unit">%</div>
@@ -75,7 +56,7 @@ const VitalsGrid: React.FC<{ s: VitalSignStruct }> = ({ s }) => {
             {hasGCS && (
                 <div className="vitals-grid__cell">
                     <div className="vitals-grid__label">GCS</div>
-                    <div className={`vitals-grid__value ${isGcsAbnormal ? 'vitals-grid__value--danger' : ''}`} style={{ whiteSpace: 'nowrap' }}>
+                    <div className="vitals-grid__value" style={{ whiteSpace: 'nowrap' }}>
                         E{s.gcs_e ?? 4}V{s.gcs_v ?? 5}M{s.gcs_m ?? 6}
                         <span style={{ fontSize: '0.78rem', color: 'var(--gray-500)', marginLeft: '0.2rem', fontWeight: 'normal' }}>
                             ({gcsTotal})

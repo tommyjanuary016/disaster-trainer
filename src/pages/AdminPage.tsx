@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react'
+import React, { useEffect, useState, useMemo, useRef } from 'react'
 import ReactDOM from 'react-dom'
 import {
     createPatient,
@@ -71,6 +71,8 @@ const AdminPage: React.FC = () => {
     const [editExamMinutes, setEditExamMinutes] = useState<number>(1)
     const [editTreatmentMinutes, setEditTreatmentMinutes] = useState<number>(5)
     const [isSavingLockTimes, setIsSavingLockTimes] = useState(false)
+    const [isCreatingSession, setIsCreatingSession] = useState(false)
+    const isCreatingSessionRef = useRef(false)
 
     useEffect(() => {
         if (currentSessionMeta) {
@@ -476,6 +478,8 @@ const AdminPage: React.FC = () => {
     }
 
     const handleCreateSession = async () => {
+        if (isCreatingSessionRef.current) return
+
         if (selectionMode === 'manual') {
             if (!sessionConfig.selectedPatientIds || sessionConfig.selectedPatientIds.length === 0) {
                 alert('個別選択モードでは、使用する患者を1名以上選択してください。')
@@ -494,8 +498,12 @@ const AdminPage: React.FC = () => {
             ? '新しい訓練セッションを作成し、今すぐ訓練を開始しますか？'
             : '新しい訓練セッションを「事前準備（未開始）」として作成しますか？\n（※後から管理画面の「訓練を開始する」を押すまでプレイヤーには表示されません）'
 
-        if (window.confirm(confirmMsg)) {
-            document.body.style.cursor = 'wait'
+        if (!window.confirm(confirmMsg)) return
+
+        isCreatingSessionRef.current = true
+        setIsCreatingSession(true)
+        document.body.style.cursor = 'wait'
+        try {
             const payload: SessionConfig = {
                 ...sessionConfig,
                 useExactScenarioMatch: selectionMode === 'scenario_all',
@@ -508,7 +516,6 @@ const AdminPage: React.FC = () => {
             setShowMasterAll(false)
             setSessionEnded(false)
             setAdminView('session')
-            document.body.style.cursor = 'default'
             setIsSessionModalOpen(false)
 
             if (isStartingNow) {
@@ -521,6 +528,13 @@ const AdminPage: React.FC = () => {
                 setActiveTab('sheet') // 事前準備直後は患者一覧表・指導書印刷を表示
                 alert('訓練セッションを「準備中」として事前作成しました。\n患者一覧表の確認・印刷を行い、訓練本番に「▶️ 訓練を開始する」を押してください。')
             }
+        } catch (err: any) {
+            console.error('Failed to create session:', err)
+            alert('セッションの作成に失敗しました: ' + (err?.message || err))
+        } finally {
+            isCreatingSessionRef.current = false
+            setIsCreatingSession(false)
+            document.body.style.cursor = 'default'
         }
     }
 
@@ -838,56 +852,19 @@ const AdminPage: React.FC = () => {
                                     </div>
                                 )
                             })()
-                        ) : (
-                             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
-                                 <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'var(--gray-700)', whiteSpace: 'nowrap' }}>
-                                     {showMasterAll ? '全登録患者（マスター・過去ログ全件）' : '表示セッション:'}
-                                 </span>
-                                 {activeSessionsList.length > 0 && !showMasterAll ? (
-                                     <select
-                                         value={displaySessionId || ''}
-                                         onChange={(e) => {
-                                             const val = e.target.value
-                                             if (val === 'ALL_MASTER') {
-                                                 setShowMasterAll(true)
-                                                 setDisplaySessionId(null)
-                                             } else {
-                                                 setShowMasterAll(false)
-                                                 setDisplaySessionId(val || null)
-                                                 const target = activeSessionsList.find(s => s.id === val)
-                                                 const st = target ? (target.status || (target.isActive ? 'active' : 'ended')) : null
-                                                 setCurrentSessionId((st === 'active' || st === 'paused') ? val : null)
-                                             }
-                                         }}
-                                         style={{
-                                             padding: '0.3rem 0.6rem', borderRadius: '6px', border: '1px solid var(--gray-300)',
-                                             fontSize: '0.85rem', fontWeight: 'bold', backgroundColor: '#fff',
-                                         }}
-                                     >
-                                         <option value="">-- セッションを選択 --</option>
-                                         {activeSessionsList.map(s => {
-                                             const st = s.status || (s.isActive ? 'active' : 'ended')
-                                             const stTag = st === 'preparing' ? '[準備中]' : st === 'paused' ? '[一時停止]' : st === 'active' ? '[訓練中]' : '[終了]'
-                                             return (
-                                                 <option key={s.id} value={s.id}>
-                                                     {stTag} {s.title || '無題セッション'} ({s.id.replace('session_', '')})
-                                                 </option>
-                                             )
-                                         })}
-                                         <option value="ALL_MASTER">🌐 過去ログ・マスター全件表示</option>
-                                     </select>
-                                 ) : showMasterAll ? (
-                                     <button
-                                         onClick={() => { setShowMasterAll(false); loadActiveSessions(); }}
-                                         style={{ padding: '0.2rem 0.6rem', fontSize: '0.75rem', borderRadius: '4px', background: 'var(--gray-200)', border: 'none', cursor: 'pointer' }}
-                                     >
-                                         ← セッション別表示に戻る
-                                     </button>
-                                 ) : (
-                                     <span style={{ fontSize: '0.8rem', color: 'var(--gray-500)' }}>セッション未選択（マスターモード）</span>
-                                 )}
-                             </div>
-                        )}
+                        ) : showMasterAll ? (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginTop: '0.3rem', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: 'var(--gray-700)' }}>
+                                    全登録患者（マスター・過去ログ全件）
+                                </span>
+                                <button
+                                    onClick={() => { setShowMasterAll(false); setAdminView('home'); loadActiveSessions(); }}
+                                    style={{ padding: '0.2rem 0.6rem', fontSize: '0.75rem', borderRadius: '4px', background: 'var(--gray-200)', border: 'none', cursor: 'pointer' }}
+                                >
+                                    ← 管理画面トップに戻る
+                                </button>
+                            </div>
+                        ) : null}
                     </div>
                     <div style={{ display: 'flex', gap: '0.5rem' }}>
                         <button onClick={() => navigate('/role-select')} className="app-header__back" style={{position: 'static', transform: 'none', background: 'var(--gray-100)'}}>
@@ -974,15 +951,6 @@ const AdminPage: React.FC = () => {
                         }
                         return null
                     })()}
-                    {!displaySessionId && (
-                        <button
-                            onClick={handleDeleteAllCustom}
-                            className="button button--secondary"
-                            style={{ width: 'auto', padding: '0.5rem 1rem', fontSize: '0.85rem', color: 'var(--status-red)', borderColor: 'var(--status-red)' }}
-                        >
-                            カスタム患者全リセット
-                        </button>
-                    )}
                 </div>
             </header>
 
@@ -1002,7 +970,7 @@ const AdminPage: React.FC = () => {
                             padding: '1rem',
                             overflowY: 'auto'
                         }}
-                        onClick={() => setIsSessionModalOpen(false)}
+                        onClick={() => { if (!isCreatingSession) setIsSessionModalOpen(false) }}
                     >
                         <div
                             className="card card--elevated"
@@ -1022,7 +990,7 @@ const AdminPage: React.FC = () => {
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
                                 <h3 className="card__title" style={{ margin: 0 }}>新規訓練セッション設定</h3>
                                 <button
-                                    onClick={() => setIsSessionModalOpen(false)}
+                                    onClick={() => { if (!isCreatingSession) setIsSessionModalOpen(false) }}
                                     style={{ background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: 'var(--gray-500)' }}
                                 >
                                     &times;
@@ -1316,10 +1284,24 @@ const AdminPage: React.FC = () => {
                             )}
 
                             <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
-                                <button onClick={handleCreateSession} className="button button--primary" style={{ flex: 1 }}>
-                                    {sessionConfig.startImmediately ? '🚀 作成してすぐ開始' : '📝 事前準備として作成'}
+                                <button
+                                    onClick={handleCreateSession}
+                                    disabled={isCreatingSession}
+                                    className="button button--primary"
+                                    style={{ flex: 1, opacity: isCreatingSession ? 0.75 : 1, cursor: isCreatingSession ? 'wait' : 'pointer' }}
+                                >
+                                    {isCreatingSession
+                                        ? '⏳ セッションを作成中...（しばらくお待ちください）'
+                                        : sessionConfig.startImmediately ? '🚀 作成してすぐ開始' : '📝 事前準備として作成'}
                                 </button>
-                                <button onClick={() => setIsSessionModalOpen(false)} className="button button--secondary" style={{ flex: 1 }}>キャンセル</button>
+                                <button
+                                    onClick={() => setIsSessionModalOpen(false)}
+                                    disabled={isCreatingSession}
+                                    className="button button--secondary"
+                                    style={{ flex: 1, opacity: isCreatingSession ? 0.5 : 1 }}
+                                >
+                                    キャンセル
+                                </button>
                             </div>
                         </div>
                     </div>,
@@ -1549,6 +1531,68 @@ const AdminPage: React.FC = () => {
                         </div>
                     </div>
                     <UsageAnalyticsPanel />
+
+                    {/* 過去・終了済みセッションの閲覧（目立たない折りたたみ） */}
+                    {activeSessionsList.length > 0 && (
+                        <details style={{
+                            marginTop: '1.5rem',
+                            padding: '0.75rem 1rem',
+                            backgroundColor: '#f8fafc',
+                            border: '1px solid var(--gray-200)',
+                            borderRadius: '10px',
+                            fontSize: '0.84rem',
+                            color: 'var(--gray-600)',
+                        }}>
+                            <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--gray-600)' }}>
+                                🗂️ 過去の訓練セッション・全件ログを閲覧する
+                            </summary>
+                            <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                                <select
+                                    defaultValue=""
+                                    onChange={(e) => {
+                                        const val = e.target.value
+                                        if (!val) return
+                                        if (val === 'ALL_MASTER') {
+                                            setShowMasterAll(true)
+                                            setDisplaySessionId(null)
+                                            setCurrentSessionId(null)
+                                            setAdminView('master')
+                                            setActiveTab('patients')
+                                        } else {
+                                            setShowMasterAll(false)
+                                            setDisplaySessionId(val)
+                                            const target = activeSessionsList.find(s => s.id === val)
+                                            const st = target ? (target.status || (target.isActive ? 'active' : 'ended')) : null
+                                            setCurrentSessionId((st === 'active' || st === 'paused') ? val : null)
+                                            setSessionEnded(st === 'ended')
+                                            setAdminView('session')
+                                            setActiveTab('dashboard')
+                                        }
+                                    }}
+                                    style={{
+                                        padding: '0.4rem 0.7rem',
+                                        borderRadius: '6px',
+                                        border: '1px solid var(--gray-300)',
+                                        fontSize: '0.85rem',
+                                        backgroundColor: '#fff',
+                                        maxWidth: '100%',
+                                    }}
+                                >
+                                    <option value="">-- 閲覧するセッションを選択 --</option>
+                                    {activeSessionsList.map(s => {
+                                        const st = s.status || (s.isActive ? 'active' : 'ended')
+                                        const stTag = st === 'preparing' ? '[準備中]' : st === 'paused' ? '[一時停止]' : st === 'active' ? '[訓練中]' : '[終了]'
+                                        return (
+                                            <option key={s.id} value={s.id}>
+                                                {stTag} {s.title || '無題セッション'} ({s.id.replace('session_', '')})
+                                            </option>
+                                        )
+                                    })}
+                                    <option value="ALL_MASTER">🌐 過去ログ・マスター全件表示</option>
+                                </select>
+                            </div>
+                        </details>
+                    )}
                     </>
                 ) : (
                     <>

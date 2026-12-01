@@ -456,7 +456,7 @@ const QRScannerPage: React.FC = () => {
                         <div className="card-header">
                             <h3 className="card-title">セッション参加患者一覧</h3>
                             <p style={{ fontSize: '0.85rem', color: 'var(--gray-500)', marginTop: '0.2rem' }}>
-                                患者をタップして詳細・アセスメント画面へ進んでください
+                                対応する患者をタップして選んでください
                             </p>
                         </div>
                         <div className="card-body">
@@ -512,8 +512,8 @@ const QRScannerPage: React.FC = () => {
                                                     {getPatientAgeGender(p)}
                                                 </div>
                                             </div>
-                                            <span style={{ fontSize: '0.85rem', color: 'var(--primary)', fontWeight: '600' }}>
-                                                詳細を開く →
+                                            <span style={{ fontSize: '0.85rem', color: 'var(--primary)', fontWeight: '600', whiteSpace: 'nowrap' }}>
+                                                この患者に対応する →
                                             </span>
                                         </div>
                                     ))}

@@ -438,33 +438,47 @@ export async function fetchPatient(patientId: number): Promise<Patient | null> {
  * ID (絶対ID, base_patient_id, 通し番号, 末尾番号等) で柔軟に患者を検索する
  */
 export async function fetchPatientFlexible(queryIdStr: string | number): Promise<Patient | null> {
-    const numId = typeof queryIdStr === 'number' ? queryIdStr : parseInt(queryIdStr, 10)
+    const numId = typeof queryIdStr === 'number' ? queryIdStr : parseInt(String(queryIdStr).trim(), 10)
     if (isNaN(numId)) return null
 
-    // 1. 完全一致IDで探す
+    // 1. 完全一致IDで探す（現セッション一致またはセッション未指定なら即返却）
     const direct = await fetchPatient(numId)
-    if (direct) return direct
-
-    // 2. セッション内の患者一覧を取得して柔軟マッチ
-    const allPatients = await fetchAllPatients(true)
-    if (allPatients.length === 0) {
-        const fallbackAll = await fetchAllPatients(false)
-        allPatients.push(...fallbackAll)
+    if (direct && (!activeSessionId || !direct.session_id || direct.session_id === activeSessionId)) {
+        return direct
     }
 
-    // 2a. base_patient_id で検索
+    // 2. 現セッション内の患者一覧から優先的にマッチ（旧セッションの同名IDより現セッションの base_patient_id 等を優先）
+    const sessionPatients = await fetchAllPatients(true)
+    if (sessionPatients.length > 0) {
+        const byBaseId = sessionPatients.find(p => p.base_patient_id === numId)
+        if (byBaseId) return byBaseId
+
+        const byId = sessionPatients.find(p => p.id === numId)
+        if (byId) return byId
+
+        const byMod1000 = sessionPatients.find(p => (p.id % 1000) === numId || (p.id % 100) === numId)
+        if (byMod1000) return byMod1000
+    }
+
+    // 2.5 現セッション内に該当がなく、別セッションの完全一致ドキュメントが存在する場合はそれを返す（呼び出し元のセッション不一致チェックを機能させる）
+    if (direct) return direct
+
+    // 3. セッション内0件時は全体フォールバック
+    const allPatients = sessionPatients.length > 0 ? sessionPatients : await fetchAllPatients(false)
+
+    // 3a. base_patient_id で検索
     const byBaseId = allPatients.find(p => p.base_patient_id === numId)
     if (byBaseId) return byBaseId
 
-    // 2b. id で検索
+    // 3b. id で検索
     const byId = allPatients.find(p => p.id === numId)
     if (byId) return byId
 
-    // 2c. 末尾番号 (id % 1000 または id % 100) で検索
+    // 3c. 末尾番号 (id % 1000 または id % 100) で検索
     const byMod1000 = allPatients.find(p => (p.id % 1000) === numId || (p.id % 100) === numId)
     if (byMod1000) return byMod1000
 
-    // 2d. 1始まりの通し番号 (インデックス + 1) で検索
+    // 3d. 1始まりの通し番号 (インデックス + 1) で検索
     // トリアージ区分等の並び順でソートされたインデックスに対応
     const order: Record<string, number> = { '赤': 1, '黄': 2, '緑': 3, '黒': 4 }
     const sorted = [...allPatients].sort((a, b) => (order[a.triage_color] || 9) - (order[b.triage_color] || 9) || a.id - b.id)

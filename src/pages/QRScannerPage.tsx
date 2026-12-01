@@ -6,6 +6,7 @@ import { Patient, TrainingSession } from '../types/patient'
 import QRConfirmModal from '../components/QRConfirmModal'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
+import { QRScannerViewport } from '../components/QRScannerViewport'
 import { useRole } from '../hooks/useRole'
 import { soundEngine } from '../lib/soundEngine'
 import { getPatientDisplayId, getPatientInitials, getPatientAgeGender } from '../lib/patientDisplay'
@@ -97,58 +98,132 @@ const QRScannerPage: React.FC = () => {
     }
 
     const [isCameraActive, setIsCameraActive] = useState(false)
+    const [isCameraStarting, setIsCameraStarting] = useState(false)
+    const [isProcessingScan, setIsProcessingScan] = useState(false)
+    const [isSessionMismatch, setIsSessionMismatch] = useState(false)
+    const [streamLostMessage, setStreamLostMessage] = useState<string | null>(null)
     const isHandlingScanRef = useRef(false)
     const handleScanRef = useRef<(text: string) => void>(() => {})
 
     useEffect(() => {
-        if (showModal || activeTab !== 'qr' || !isCameraActive) return
+        if (showModal || activeTab !== 'qr' || !isCameraActive) {
+            setIsCameraStarting(false)
+            return
+        }
 
         setCameraError(null)
-        const stopScanner = startRobustQRScanner('reader', (decodedText) => {
-            handleScanRef.current(decodedText)
-        }, (err) => {
-            console.error('Camera init error:', err)
-            setCameraError(err)
-        })
+        setStreamLostMessage(null)
+        setIsCameraStarting(true)
+        const stopScanner = startRobustQRScanner(
+            'reader',
+            (decodedText) => {
+                handleScanRef.current(decodedText)
+            },
+            (err) => {
+                console.error('Camera init error:', err)
+                setIsCameraStarting(false)
+                setCameraError(err)
+            },
+            {
+                onReady: () => {
+                    setIsCameraStarting(false)
+                },
+                onStreamLost: (reason) => {
+                    setIsCameraStarting(false)
+                    setIsCameraActive(false)
+                    setStreamLostMessage(reason)
+                },
+            }
+        )
 
         return () => {
             stopScanner()
         }
     }, [showModal, activeTab, isCameraActive])
 
+    const reportScanError = (message: string, sessionMismatch = false) => {
+        setIsSessionMismatch(sessionMismatch)
+        setError(message)
+        soundEngine.playScanError()
+    }
+
+    const fetchPatientWithTimeout = (rawId: string, timeoutMs = 6000): Promise<Patient | null> => {
+        return new Promise((resolve, reject) => {
+            const timer = window.setTimeout(() => {
+                reject(new Error('SCAN_TIMEOUT'))
+            }, timeoutMs)
+            fetchPatientFlexible(rawId)
+                .then((res) => {
+                    window.clearTimeout(timer)
+                    resolve(res)
+                })
+                .catch((err) => {
+                    window.clearTimeout(timer)
+                    reject(err)
+                })
+        })
+    }
+
     const handleScan = async (text: string) => {
         if (isHandlingScanRef.current) return
         isHandlingScanRef.current = true
         try {
-            let rawId = text
-            if (text.startsWith('patient:')) {
-                rawId = text.slice(8)
-            } else {
-                const parsed = parseQRCode(text)
-                if (parsed && parsed.type === 'patient') {
-                    rawId = parsed.id
-                }
+            const trimmed = text.trim()
+            const parsed = parseQRCode(trimmed)
+            if (parsed && (parsed.type === 'procedure' || parsed.type === 'item')) {
+                reportScanError('手技・物品用のQRコードです。患者のQRコードを読み取ってください。')
+                return
+            }
+
+            let rawId = trimmed
+            if (trimmed.startsWith('patient:')) {
+                rawId = trimmed.slice(8).trim()
+            } else if (parsed && parsed.type === 'patient') {
+                rawId = parsed.id
             }
 
             setError(null)
-            // 柔軟な患者ID検索を実行（ID, base_patient_id, 番号いずれも対応）
-            const patient = await fetchPatientFlexible(rawId)
-            
+            setIsSessionMismatch(false)
+
+            // 既にリアルタイム購読済みのメモリ上一覧から厳密一致（id / base_patient_id）を0msで優先照合
+            const numId = parseInt(rawId, 10)
+            let patient: Patient | null = null
+            if (!isNaN(numId) && sessionPatients.length > 0) {
+                patient =
+                    sessionPatients.find((p) => p.id === numId) ||
+                    sessionPatients.find((p) => p.base_patient_id === numId) ||
+                    null
+            }
+
+            // メモリ上で見つからない場合のみタイムアウト付きで Firestore へフォールバック
             if (!patient) {
-                setError(`該当する患者が見つかりません (入力・読み取り値: ${rawId})`)
+                setIsProcessingScan(true)
+                patient = await fetchPatientWithTimeout(rawId, 6000)
+            }
+
+            if (!patient) {
+                reportScanError(`該当する患者が見つかりません (読み取り値: ${rawId})`)
                 return
             }
 
             // アクティブなセッションがある場合、そのセッションに属しているかチェック
             if (activeSessionId && patient.session_id && patient.session_id !== activeSessionId) {
-                setError('この患者は現在のセッションに参加していません。')
+                reportScanError('この患者は現在選択中のセッションに参加していません。セッションを切り替えてください。', true)
                 return
             }
 
             setPendingPatientId(String(patient.id))
             setPendingPatient(patient)
             setShowModal(true)
+        } catch (err: any) {
+            console.error('[QRScannerPage] Scan lookup failed:', err)
+            if (err?.message === 'SCAN_TIMEOUT') {
+                reportScanError('通信がタイムアウトしました。電波状況を確認してもう一度かざしてください。')
+            } else {
+                reportScanError('患者データの取得に失敗しました。もう一度かざすか患者リストから選択してください。')
+            }
         } finally {
+            setIsProcessingScan(false)
             isHandlingScanRef.current = false
         }
     }
@@ -175,6 +250,8 @@ const QRScannerPage: React.FC = () => {
 
     const handleConfirm = () => {
         if (pendingPatientId && pendingPatient) {
+            // 遷移演出中の不要なカメラ再起動を防止
+            setIsCameraActive(false)
             addRecentPatient(pendingPatient)
             navigate(getPatientPath(pendingPatientId))
         }
@@ -308,6 +385,9 @@ const QRScannerPage: React.FC = () => {
                         type="button"
                         onClick={() => {
                             soundEngine.playClickBeep()
+                            setError(null)
+                            setIsSessionMismatch(false)
+                            setStreamLostMessage(null)
                             setIsCameraActive(true)
                         }}
                         className="button button--primary"
@@ -319,7 +399,10 @@ const QRScannerPage: React.FC = () => {
                 ) : (
                     <button
                         type="button"
-                        onClick={() => setIsCameraActive(false)}
+                        onClick={() => {
+                            setIsCameraActive(false)
+                            setCameraError(null)
+                        }}
                         className="button button--secondary"
                         style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
                     >
@@ -328,10 +411,45 @@ const QRScannerPage: React.FC = () => {
                 )}
             </div>
 
-            {isCameraActive && (
-                <div className="qr-reader-wrapper">
-                    <div id="reader" className="qr-reader custom-qr-scanner"></div>
+            {streamLostMessage && !isCameraActive && (
+                <div style={{
+                    margin: '0 1.25rem 1rem',
+                    padding: '0.75rem 1rem',
+                    backgroundColor: '#fef3c7',
+                    border: '1px solid #f59e0b',
+                    borderRadius: '10px',
+                    color: '#92400e',
+                    fontSize: '0.84rem',
+                    fontWeight: 600,
+                }}>
+                    ℹ️ {streamLostMessage}
                 </div>
+            )}
+
+            {isCameraActive && !cameraError && (
+                <QRScannerViewport
+                    readerId="reader"
+                    isStarting={isCameraStarting}
+                    isProcessingScan={isProcessingScan}
+                    error={error}
+                    onDismissError={() => {
+                        setError(null)
+                        setIsSessionMismatch(false)
+                    }}
+                    errorAction={
+                        isSessionMismatch
+                            ? {
+                                  label: '訓練セッションを切り替える',
+                                  onClick: () => {
+                                      setIsCameraActive(false)
+                                      setError(null)
+                                      setIsSessionMismatch(false)
+                                      openSessionModal()
+                                  },
+                              }
+                            : null
+                    }
+                />
             )}
 
             {cameraError && (
@@ -348,7 +466,25 @@ const QRScannerPage: React.FC = () => {
                 </div>
             )}
 
-            {error && <div className="error-message" style={{ margin: '0 1.25rem 1.25rem' }}>{error}</div>}
+            {error && (!isCameraActive || !!cameraError) && (
+                <div className="error-message" style={{ margin: '0 1.25rem 1.25rem' }}>
+                    <div>{error}</div>
+                    {isSessionMismatch && (
+                        <button
+                            type="button"
+                            className="button button--secondary"
+                            style={{ marginTop: '0.6rem', width: 'auto', padding: '0.4rem 0.9rem', fontSize: '0.82rem' }}
+                            onClick={() => {
+                                setError(null)
+                                setIsSessionMismatch(false)
+                                openSessionModal()
+                            }}
+                        >
+                            訓練セッションを切り替える
+                        </button>
+                    )}
+                </div>
+            )}
 
             {isTestMode && (
                 <>

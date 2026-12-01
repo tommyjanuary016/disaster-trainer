@@ -148,47 +148,86 @@ class MultimodalEngine {
      * ① QRコード読み取り成功音（明快な「ピ・ピッ！」バーコードスキャナー音）
      */
     public playScanSuccess(): void {
-        this.vibrate([70, 40, 100])
-        const ctx = this.getContext()
-        if (!ctx) return
+        try {
+            this.vibrate([70, 40, 100])
+            const ctx = this.getContext()
+            if (!ctx) return
 
-        const now = ctx.currentTime
-        const dest = this.getDestination(ctx)
+            const now = ctx.currentTime
+            const dest = this.getDestination(ctx)
 
-        const playScannerBeep = (startOffset: number, freq: number, duration: number) => {
-            const oscMain = ctx.createOscillator()
-            const oscSub = ctx.createOscillator()
-            const filter = ctx.createBiquadFilter()
-            const gain = ctx.createGain()
+            const playScannerBeep = (startOffset: number, freq: number, duration: number) => {
+                const oscMain = ctx.createOscillator()
+                const oscSub = ctx.createOscillator()
+                const filter = ctx.createBiquadFilter()
+                const gain = ctx.createGain()
 
-            oscMain.type = 'square'
-            oscSub.type = 'triangle'
-            oscMain.frequency.setValueAtTime(freq, now + startOffset)
-            oscSub.frequency.setValueAtTime(freq * 0.5, now + startOffset)
+                oscMain.type = 'square'
+                oscSub.type = 'triangle'
+                oscMain.frequency.setValueAtTime(freq, now + startOffset)
+                oscSub.frequency.setValueAtTime(freq * 0.5, now + startOffset)
 
-            filter.type = 'bandpass'
-            filter.frequency.setValueAtTime(freq, now + startOffset)
-            filter.Q.setValueAtTime(1.2, now + startOffset)
+                filter.type = 'bandpass'
+                filter.frequency.setValueAtTime(freq, now + startOffset)
+                filter.Q.setValueAtTime(1.2, now + startOffset)
 
-            gain.gain.setValueAtTime(0.001, now + startOffset)
-            gain.gain.linearRampToValueAtTime(0.85, now + startOffset + 0.008)
-            gain.gain.setValueAtTime(0.8, now + startOffset + duration - 0.02)
-            gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration)
+                gain.gain.setValueAtTime(0.001, now + startOffset)
+                gain.gain.linearRampToValueAtTime(0.85, now + startOffset + 0.008)
+                gain.gain.setValueAtTime(0.8, now + startOffset + duration - 0.02)
+                gain.gain.exponentialRampToValueAtTime(0.001, now + startOffset + duration)
 
-            oscMain.connect(filter)
-            oscSub.connect(filter)
-            filter.connect(gain)
-            gain.connect(dest)
+                oscMain.connect(filter)
+                oscSub.connect(filter)
+                filter.connect(gain)
+                gain.connect(dest)
 
-            oscMain.start(now + startOffset)
-            oscSub.start(now + startOffset)
-            oscMain.stop(now + startOffset + duration + 0.01)
-            oscSub.stop(now + startOffset + duration + 0.01)
+                oscMain.start(now + startOffset)
+                oscSub.start(now + startOffset)
+                oscMain.stop(now + startOffset + duration + 0.01)
+                oscSub.stop(now + startOffset + duration + 0.01)
+            }
+
+            // 「ピ・ピッ！」（2000Hz → 2637Hz E7）の2段スキャン音
+            playScannerBeep(0.0, 2000, 0.085)
+            playScannerBeep(0.105, 2637, 0.13)
+        } catch {
+            // 音声エラーで後続処理を止めない
         }
+    }
 
-        // 「ピ・ピッ！」（2000Hz → 2637Hz E7）の2段スキャン音
-        playScannerBeep(0.0, 2000, 0.085)
-        playScannerBeep(0.105, 2637, 0.13)
+    /**
+     * ①-b QRコード読み取り却下・警告音（短く控えめな低音2連パルス「ブ・ブッ」）
+     */
+    public playScanError(): void {
+        try {
+            this.vibrate([45, 35, 60])
+            const ctx = this.getContext()
+            if (!ctx) return
+
+            const now = ctx.currentTime
+            const dest = this.getDestination(ctx)
+
+            const playErrorPulse = (offset: number, freq: number, duration: number) => {
+                const osc = ctx.createOscillator()
+                const gain = ctx.createGain()
+                osc.type = 'triangle'
+                osc.frequency.setValueAtTime(freq, now + offset)
+
+                gain.gain.setValueAtTime(0.001, now + offset)
+                gain.gain.linearRampToValueAtTime(0.65, now + offset + 0.01)
+                gain.gain.exponentialRampToValueAtTime(0.001, now + offset + duration)
+
+                osc.connect(gain)
+                gain.connect(dest)
+                osc.start(now + offset)
+                osc.stop(now + offset + duration + 0.01)
+            }
+
+            playErrorPulse(0.0, 390, 0.07)
+            playErrorPulse(0.085, 290, 0.095)
+        } catch {
+            // 音声エラーで後続処理を止めない
+        }
     }
 
     /**

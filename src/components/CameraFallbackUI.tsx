@@ -31,14 +31,22 @@ export const CameraFallbackUI: React.FC<CameraFallbackUIProps> = ({ error, onSca
         const file = e.target.files?.[0]
         if (!file) return
 
+        let html5Qrcode: Html5Qrcode | null = null
         try {
-            const html5Qrcode = new Html5Qrcode('fallback-file-scanner-temp', false)
-            const result = await html5Qrcode.scanFile(file, true)
+            html5Qrcode = new Html5Qrcode('fallback-file-scanner-temp', false)
+            const result = await html5Qrcode.scanFile(file, false)
             onScanSuccess(result)
-            try { html5Qrcode.clear() } catch (_) {}
         } catch (err) {
             console.error('[CameraFallback] File scan failed:', err)
             alert('選択した画像からQRコードを読み取ることができませんでした。鮮明なQRコード画像をお試しください。')
+        } finally {
+            if (html5Qrcode) {
+                try {
+                    html5Qrcode.clear()
+                } catch (_) {}
+            }
+            // iOS等で同一ファイル名（image.jpg等）の再撮影でも確実に onChange を再発火させる
+            e.target.value = ''
         }
     }
 

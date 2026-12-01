@@ -5,6 +5,7 @@ import { fetchPatientFlexible, updatePatientFlags, subscribeToAllPatients, start
 import { Patient } from '../types/patient'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
+import { QRScannerViewport } from '../components/QRScannerViewport'
 import { soundEngine } from '../lib/soundEngine'
 import { getPatientDisplayId, getPatientInitials, getPatientAgeGender } from '../lib/patientDisplay'
 
@@ -16,20 +17,43 @@ const RadiologyScanPage: React.FC = () => {
     const [showPatientList, setShowPatientList] = useState(false)
 
     const [isCameraActive, setIsCameraActive] = useState(false)
+    const [isCameraStarting, setIsCameraStarting] = useState(false)
+    const [isProcessingScan, setIsProcessingScan] = useState(false)
     const [cameraError, setCameraError] = useState<any>(null)
+    const [streamLostMessage, setStreamLostMessage] = useState<string | null>(null)
     const isHandlingScanRef = useRef(false)
     const handleScanRef = useRef<(text: string) => void>(() => {})
 
     useEffect(() => {
-        if (patient || showPatientList || !isCameraActive) return // 患者表示中・一覧表示中・カメラ停止中はスキャナーを停止
+        if (patient || showPatientList || !isCameraActive) {
+            setIsCameraStarting(false)
+            return // 患者表示中・一覧表示中・カメラ停止中はスキャナーを停止
+        }
 
         setCameraError(null)
-        const stopScanner = startRobustQRScanner('rad-reader', (decodedText) => {
-            handleScanRef.current(decodedText)
-        }, (err) => {
-            console.error('Radiology scanner error:', err)
-            setCameraError(err)
-        })
+        setStreamLostMessage(null)
+        setIsCameraStarting(true)
+        const stopScanner = startRobustQRScanner(
+            'rad-reader',
+            (decodedText) => {
+                handleScanRef.current(decodedText)
+            },
+            (err) => {
+                console.error('Radiology scanner error:', err)
+                setIsCameraStarting(false)
+                setCameraError(err)
+            },
+            {
+                onReady: () => {
+                    setIsCameraStarting(false)
+                },
+                onStreamLost: (reason) => {
+                    setIsCameraStarting(false)
+                    setIsCameraActive(false)
+                    setStreamLostMessage(reason)
+                },
+            }
+        )
 
         return () => {
             stopScanner()
@@ -44,29 +68,76 @@ const RadiologyScanPage: React.FC = () => {
         return () => unsub()
     }, [])
 
+    const reportScanError = (message: string) => {
+        setError(message)
+        soundEngine.playScanError()
+    }
+
+    const fetchPatientWithTimeout = (rawId: string, timeoutMs = 6000): Promise<Patient | null> => {
+        return new Promise((resolve, reject) => {
+            const timer = window.setTimeout(() => {
+                reject(new Error('SCAN_TIMEOUT'))
+            }, timeoutMs)
+            fetchPatientFlexible(rawId)
+                .then((res) => {
+                    window.clearTimeout(timer)
+                    resolve(res)
+                })
+                .catch((err) => {
+                    window.clearTimeout(timer)
+                    reject(err)
+                })
+        })
+    }
+
     const handleScan = async (text: string) => {
         if (isHandlingScanRef.current) return
         isHandlingScanRef.current = true
         try {
-            let rawId = text
-            if (text.startsWith('patient:')) {
-                rawId = text.slice(8)
-            } else {
-                const parsed = parseQRCode(text)
-                if (parsed && parsed.type === 'patient') {
-                    rawId = parsed.id
-                }
+            const trimmed = text.trim()
+            const parsed = parseQRCode(trimmed)
+            if (parsed && (parsed.type === 'procedure' || parsed.type === 'item')) {
+                reportScanError('手技・物品用のQRコードです。患者のQRコードを読み取ってください。')
+                return
+            }
+
+            let rawId = trimmed
+            if (trimmed.startsWith('patient:')) {
+                rawId = trimmed.slice(8).trim()
+            } else if (parsed && parsed.type === 'patient') {
+                rawId = parsed.id
             }
 
             setError(null)
-            const p = await fetchPatientFlexible(rawId)
+            const numId = parseInt(rawId, 10)
+            let p: Patient | null = null
+            if (!isNaN(numId) && sessionPatients.length > 0) {
+                p =
+                    sessionPatients.find((sp) => sp.id === numId) ||
+                    sessionPatients.find((sp) => sp.base_patient_id === numId) ||
+                    null
+            }
+
+            if (!p) {
+                setIsProcessingScan(true)
+                p = await fetchPatientWithTimeout(rawId, 6000)
+            }
+
             if (p) {
                 soundEngine.playScanSuccess()
                 setPatient(p)
             } else {
-                setError(`該当する患者が見つかりません (入力・読み取り値: ${rawId})`)
+                reportScanError(`該当する患者が見つかりません (読み取り値: ${rawId})`)
+            }
+        } catch (err: any) {
+            console.error('[RadiologyScanPage] Scan lookup failed:', err)
+            if (err?.message === 'SCAN_TIMEOUT') {
+                reportScanError('通信がタイムアウトしました。電波状況を確認してもう一度かざしてください。')
+            } else {
+                reportScanError('患者データの取得に失敗しました。もう一度かざすか患者リストから選択してください。')
             }
         } finally {
+            setIsProcessingScan(false)
             isHandlingScanRef.current = false
         }
     }
@@ -236,6 +307,8 @@ const RadiologyScanPage: React.FC = () => {
                                 type="button"
                                 onClick={() => {
                                     soundEngine.playClickBeep()
+                                    setError(null)
+                                    setStreamLostMessage(null)
                                     setIsCameraActive(true)
                                 }}
                                 className="button button--primary"
@@ -247,7 +320,10 @@ const RadiologyScanPage: React.FC = () => {
                         ) : (
                             <button
                                 type="button"
-                                onClick={() => setIsCameraActive(false)}
+                                onClick={() => {
+                                    setIsCameraActive(false)
+                                    setCameraError(null)
+                                }}
                                 className="button button--secondary"
                                 style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
                             >
@@ -256,11 +332,30 @@ const RadiologyScanPage: React.FC = () => {
                         )}
                     </div>
 
-                    {/* QRスキャナー */}
-                    {isCameraActive && (
-                        <div className="qr-reader-wrapper">
-                            <div id="rad-reader" className="qr-reader custom-qr-scanner"></div>
+                    {streamLostMessage && !isCameraActive && (
+                        <div style={{
+                            margin: '0 1.25rem 1rem',
+                            padding: '0.75rem 1rem',
+                            backgroundColor: '#fef3c7',
+                            border: '1px solid #f59e0b',
+                            borderRadius: '10px',
+                            color: '#92400e',
+                            fontSize: '0.84rem',
+                            fontWeight: 600,
+                        }}>
+                            ℹ️ {streamLostMessage}
                         </div>
+                    )}
+
+                    {/* QRスキャナー */}
+                    {isCameraActive && !cameraError && (
+                        <QRScannerViewport
+                            readerId="rad-reader"
+                            isStarting={isCameraStarting}
+                            isProcessingScan={isProcessingScan}
+                            error={error}
+                            onDismissError={() => setError(null)}
+                        />
                     )}
 
                     {cameraError && (
@@ -277,7 +372,7 @@ const RadiologyScanPage: React.FC = () => {
                         </div>
                     )}
 
-                    {error && <div className="error-message" style={{ margin: '0 1.25rem 1.25rem' }}>{error}</div>}
+                    {error && (!isCameraActive || !!cameraError) && <div className="error-message" style={{ margin: '0 1.25rem 1.25rem' }}>{error}</div>}
                 </>
             ) : (
                 /* QRコードが読み取れない場合の患者選択エリア */

@@ -14,9 +14,10 @@ export interface ParsedQRCode {
  * 不正なフォーマットの場合は null を返す。
  */
 export function parseQRCode(text: string): ParsedQRCode | null {
-  if (text.startsWith('patient:'))   return { type: 'patient',   id: text.slice(8) }
-  if (text.startsWith('procedure:')) return { type: 'procedure', id: text.slice(10) }
-  if (text.startsWith('item:'))      return { type: 'item',      id: text.slice(5) }
+  const trimmed = text.trim()
+  if (trimmed.startsWith('patient:'))   return { type: 'patient',   id: trimmed.slice(8).trim() }
+  if (trimmed.startsWith('procedure:')) return { type: 'procedure', id: trimmed.slice(10).trim() }
+  if (trimmed.startsWith('item:'))      return { type: 'item',      id: trimmed.slice(5).trim() }
   return null
 }
 

@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { fetchPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
+import { subscribeToPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
 import { Patient } from '../types/patient'
 import { parseQRCode, ParsedQRCode } from '../types/qr'
 import { getMedicalItemById } from '../data/items'
@@ -8,6 +8,7 @@ import QRConfirmModal from '../components/QRConfirmModal'
 import { useRole } from '../hooks/useRole'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
+import { QRScannerViewport } from '../components/QRScannerViewport'
 import { soundEngine } from '../lib/soundEngine'
 
 // 診察手技のIDリスト
@@ -177,35 +178,58 @@ const TreatmentScanPage: React.FC = () => {
     const [roleWarning, setRoleWarning] = useState<string | undefined>(undefined)
     const [showModal, setShowModal] = useState(false)
 
+    // 同時診療で他スタッフがバイタルや静脈路を完了した際も即時反映するためリアルタイム購読
     useEffect(() => {
-        if (patientId) {
-            fetchPatient(parseInt(patientId)).then(p => {
-                if (p) {
-                    setPatient(p)
-                    // 診療エリアでの処置開始ゲート：診療エリアV/S測定（vitals）または系統的身体診察が必要（トリアージのみでは不可）
-                    const done = p.completed_treatments?.some(
-                        id => id === 'vitals' || EXAM_IDS.includes(id)
-                    ) || false
-                    setHasVitalsOrExams(done)
-                }
-            })
-        }
+        if (!patientId) return
+        const unsub = subscribeToPatient(parseInt(patientId), (p) => {
+            if (p) {
+                setPatient(p)
+                // 診療エリアでの処置開始ゲート：診療エリアV/S測定（vitals）または系統的身体診察が必要（トリアージのみでは不可）
+                const done = p.completed_treatments?.some(
+                    id => id === 'vitals' || EXAM_IDS.includes(id)
+                ) || false
+                setHasVitalsOrExams(done)
+            }
+        })
+        return () => unsub()
     }, [patientId])
 
     const [isCameraActive, setIsCameraActive] = useState(false)
+    const [isCameraStarting, setIsCameraStarting] = useState(false)
     const [cameraError, setCameraError] = useState<any>(null)
+    const [streamLostMessage, setStreamLostMessage] = useState<string | null>(null)
     const handleScanRef = useRef<(text: string) => void>(() => {})
 
     useEffect(() => {
-        if (showModal || activeTab !== 'qr' || !isCameraActive) return
+        if (showModal || activeTab !== 'qr' || !isCameraActive) {
+            setIsCameraStarting(false)
+            return
+        }
 
         setCameraError(null)
-        const stopScanner = startRobustQRScanner('treatment-reader', (decodedText) => {
-            handleScanRef.current(decodedText)
-        }, (err) => {
-            console.error('Treatment scanner error:', err)
-            setCameraError(err)
-        })
+        setStreamLostMessage(null)
+        setIsCameraStarting(true)
+        const stopScanner = startRobustQRScanner(
+            'treatment-reader',
+            (decodedText) => {
+                handleScanRef.current(decodedText)
+            },
+            (err) => {
+                console.error('Treatment scanner error:', err)
+                setIsCameraStarting(false)
+                setCameraError(err)
+            },
+            {
+                onReady: () => {
+                    setIsCameraStarting(false)
+                },
+                onStreamLost: (reason) => {
+                    setIsCameraStarting(false)
+                    setIsCameraActive(false)
+                    setStreamLostMessage(reason)
+                },
+            }
+        )
 
         return () => {
             stopScanner()
@@ -301,12 +325,23 @@ const TreatmentScanPage: React.FC = () => {
         }
     }
 
+    const reportScanError = (message: string) => {
+        setError(message)
+        soundEngine.playScanError()
+    }
+
     const handleScan = (text: string) => {
         if (!patient) return
+        const parsedRaw = parseQRCode(text)
+        if (parsedRaw && parsedRaw.type === 'patient') {
+            reportScanError('患者QRコードです。ここでは手技QRまたは物品QRを読み取ってください。')
+            return
+        }
+
         const result = resolveQR(text)
 
         if (!result) {
-            setError('無効なQRコードです。手技QRまたは物品QRを読み取ってください。')
+            reportScanError('無効なQRコードです。手技QRまたは物品QRを読み取ってください。')
             return
         }
 
@@ -316,27 +351,27 @@ const TreatmentScanPage: React.FC = () => {
         if (resolved.treatment_id === 'ample' || resolved.treatment_id === 'background') {
             const anamnesisCheck = isAnamnesisBlocked(patient)
             if (anamnesisCheck.blocked) {
-                setError(`※ ${anamnesisCheck.reason}`)
+                reportScanError(`※ ${anamnesisCheck.reason}`)
                 return
             }
         }
 
         // 治療処置の場合、診療エリアでのバイタル・診察未実施ならブロック
         if (isTreatmentOption(resolved.treatment_id) && !hasVitalsOrExams) {
-            setError('※ 治療処置を実施する前に、初療室・診療エリアでのバイタルサイン測定または身体診察を行ってください。')
+            reportScanError('※ 治療処置を実施する前に、初療室・診療エリアでのバイタルサイン測定または身体診察を行ってください。')
             return
         }
 
         // セッション一時停止中の操作ブロック
         if (sessionMeta?.status === 'paused') {
-            setError('⏸️ 現在訓練が一時停止中のため、新しい診察・処置を開始できません。管理者の再開をお待ちください。')
+            reportScanError('⏸️ 現在訓練が一時停止中のため、新しい診察・処置を開始できません。管理者の再開をお待ちください。')
             return
         }
 
         // 治療処置（点滴・挿管・手術等）が既に完了している場合、または他スタッフが実施中の場合は重複実施不可
         const completed = patient.completed_treatments || []
         if (isTreatmentOption(resolved.treatment_id) && completed.includes(resolved.treatment_id)) {
-            setError('※ この治療処置は既に完了しています。同じ治療処置を重複して行うことはできません。')
+            reportScanError('※ この治療処置は既に完了しています。同じ治療処置を重複して行うことはできません。')
             return
         }
         const nowMs = Date.now()
@@ -344,7 +379,7 @@ const TreatmentScanPage: React.FC = () => {
             at => at.treatment_id === resolved.treatment_id && nowMs < at.started_at + at.duration_ms
         )
         if (isTreatmentOption(resolved.treatment_id) && isAlreadyInProgressByOther) {
-            setError('※ この治療処置は現在他のスタッフが実施中です。重複して実施することはできません。')
+            reportScanError('※ この治療処置は現在他のスタッフが実施中です。重複して実施することはできません。')
             return
         }
 
@@ -353,12 +388,12 @@ const TreatmentScanPage: React.FC = () => {
 
         const requireIvMeds = ['vasopressor', 'antihypertensive', 'antibiotics', 'sedation', 'iv_fluid', 'blood_transfusion']
         if (requireIvMeds.includes(resolved.treatment_id) && !hasAnyIvAccess) {
-            setError('※ 薬剤や輸液の投与には、事前に静脈路(末梢/中心)またはカテーテルの確保が必要です。')
+            reportScanError('※ 薬剤や輸液の投与には、事前に静脈路(末梢/中心)またはカテーテルの確保が必要です。')
             return
         }
 
         if (resolved.treatment_id === 'iv_access_2' && !completed.includes('iv_access')) {
-            setError('※ 静脈路確保(2本目)は、静脈路確保(末梢)が既に完了している場合のみ実施可能です。')
+            reportScanError('※ 静脈路確保(2本目)は、静脈路確保(末梢)が既に完了している場合のみ実施可能です。')
             return
         }
 
@@ -433,7 +468,8 @@ const TreatmentScanPage: React.FC = () => {
                 } : null
             }
 
-            // 処置完了/タイマー開始後、即座に患者詳細画面に遷移（更新データ直渡しで即時反映）
+            // 処置完了/タイマー開始後、遷移演出900ms中の裏カメラ再起動を防いでから患者詳細画面へ遷移
+            setIsCameraActive(false)
             setShowModal(false)
             setPendingProcedure(null)
             setPendingParsed(null)
@@ -569,6 +605,8 @@ const TreatmentScanPage: React.FC = () => {
                                     disabled={!patient}
                                     onClick={() => {
                                         soundEngine.playClickBeep()
+                                        setError(null)
+                                        setStreamLostMessage(null)
                                         setIsCameraActive(true)
                                     }}
                                     className="button button--primary"
@@ -580,7 +618,10 @@ const TreatmentScanPage: React.FC = () => {
                             ) : (
                                 <button
                                     type="button"
-                                    onClick={() => setIsCameraActive(false)}
+                                    onClick={() => {
+                                        setIsCameraActive(false)
+                                        setCameraError(null)
+                                    }}
                                     className="button button--secondary"
                                     style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
                                 >
@@ -589,10 +630,28 @@ const TreatmentScanPage: React.FC = () => {
                             )}
                         </div>
 
-                        {isCameraActive && (
-                            <div className="qr-reader-wrapper">
-                                <div id="treatment-reader" className="qr-reader custom-qr-scanner"></div>
+                        {streamLostMessage && !isCameraActive && (
+                            <div style={{
+                                marginBottom: '1rem',
+                                padding: '0.75rem 1rem',
+                                backgroundColor: '#fef3c7',
+                                border: '1px solid #f59e0b',
+                                borderRadius: '10px',
+                                color: '#92400e',
+                                fontSize: '0.84rem',
+                                fontWeight: 600,
+                            }}>
+                                ℹ️ {streamLostMessage}
                             </div>
+                        )}
+
+                        {isCameraActive && !cameraError && (
+                            <QRScannerViewport
+                                readerId="treatment-reader"
+                                isStarting={isCameraStarting}
+                                error={error}
+                                onDismissError={() => setError(null)}
+                            />
                         )}
 
                         {cameraError && (
@@ -609,7 +668,7 @@ const TreatmentScanPage: React.FC = () => {
                             </div>
                         )}
 
-                        {error && (
+                        {error && (!isCameraActive || !!cameraError) && (
                             <div className="error-message" style={{ color: 'var(--danger)', fontWeight: 'bold', marginBottom: '1rem', padding: '0.75rem', backgroundColor: 'rgba(239,68,68,0.1)', borderRadius: '8px' }}>
                                 {error}
                             </div>

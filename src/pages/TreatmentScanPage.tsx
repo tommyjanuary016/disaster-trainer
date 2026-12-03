@@ -38,9 +38,33 @@ export const TEAM_REQUIRED_PROCEDURES = [
     'emergency_c_section',
 ]
 
+// 1分で完了する処置（酸素・ハイフロー・心電図・点滴関連・薬剤投与）
+const ONE_MINUTE_PROCEDURES = [
+    'oxygen',
+    'hfnc',
+    'ecg',
+    'iv_access',
+    'iv_access_2',
+    'iv_fluid',
+    'vasopressor',
+    'antihypertensive',
+    'antibiotics',
+    'sedation',
+]
+
+// 3分で完了する処置（骨盤固定・ガーゼタオル固定・三辺テーピング・シーネ固定・緊急脱気）
+const THREE_MINUTE_PROCEDURES = [
+    'pelvic_binder',
+    'gauze_towel_fixation',
+    'three_sided_taping',
+    'splint',
+    'needle_decompression',
+]
+
 // 治療処置・検査のデフォルト拘束時間（分）を返す
 export const getDefaultTreatmentMinutes = (treatmentId: string, fallbackMinutes = 2): number => {
-    if (treatmentId === 'oxygen' || treatmentId === 'ecg') return 1
+    if (ONE_MINUTE_PROCEDURES.includes(treatmentId)) return 1
+    if (THREE_MINUTE_PROCEDURES.includes(treatmentId)) return 3
     if (treatmentId === 'ct' || treatmentId === 'contrast_ct' || treatmentId === 'mri') return 5
     if (TEAM_REQUIRED_PROCEDURES.includes(treatmentId)) return 5
     return fallbackMinutes
@@ -301,9 +325,12 @@ const TreatmentScanPage: React.FC = () => {
 
         if (patient) {
             const matched = patient.required_treatments?.find(rt => rt.treatment_id === treatmentId)
+            const hasFixedDefault = ONE_MINUTE_PROCEDURES.includes(treatmentId) || THREE_MINUTE_PROCEDURES.includes(treatmentId)
             if (matched && matched.lock_timer_minutes !== undefined) {
                 treatmentName = matched.treatment_name
-                initialMinutes = isTestMode ? TEST_LOCK_MIN : matched.lock_timer_minutes
+                if (!hasFixedDefault && !(customLockTimes && customLockTimes[treatmentId] !== undefined)) {
+                    initialMinutes = isTestMode ? TEST_LOCK_MIN : matched.lock_timer_minutes
+                }
             } else {
                 treatmentName = PROCEDURE_NAMES[treatmentId] ?? '各種処置'
                 if (!isTestMode && (treatmentId === 'triage' || treatmentId === 'vitals')) {

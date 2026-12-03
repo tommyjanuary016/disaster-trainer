@@ -4,18 +4,7 @@ import { ParsedQRCode } from '../types/qr'
 import { getMedicalItemById } from '../data/items'
 import { Patient } from '../types/patient'
 import { soundEngine } from '../lib/soundEngine'
-
-// 手技IDと表示名のマッピング
-const PROCEDURE_NAMES: Record<string, string> = {
-  vitals:             'バイタルサイン測定',
-  head_and_neck:      '頭頸部診察',
-  chest:              '胸部診察',
-  abdomen_and_pelvis: '腹部・骨盤診察',
-  limbs:              '四肢診察',
-  fast:               'FAST',
-  ample:              'AMPLE',
-  background:         '背景聴取',
-}
+import { PROCEDURE_NAMES } from '../pages/TreatmentScanPage'
 
 interface QRConfirmModalProps {
   /** パース済みQRコード情報 */
@@ -62,19 +51,22 @@ const QRConfirmModal: React.FC<QRConfirmModalProps> = ({
         badge: '手技QR',
         badgeClass: 'qr-modal__badge--procedure',
         title: name,
-        detail: `手技ID: ${parsed.id}`,
+        detail: '',
       }
     }
 
     // item
     const item = getMedicalItemById(parsed.id)
+    const mappedTreatmentName = item
+      ? (PROCEDURE_NAMES[item.maps_to_treatment_id] ?? item.maps_to_treatment_id)
+      : ''
     return {
       badge: '物品QR',
       badgeClass: 'qr-modal__badge--item',
       title: item ? item.name : parsed.id,
       detail: item
-        ? `物品ID: ${parsed.id} → 処置: ${item.maps_to_treatment_id}`
-        : `物品ID: ${parsed.id}`,
+        ? `対応処置: ${mappedTreatmentName}`
+        : '',
     }
   }
 

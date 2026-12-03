@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
+import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { usePatient } from '../hooks/usePatient'
+import { Patient } from '../types/patient'
+import LoadingScreen from '../components/LoadingScreen'
 import { useDeterioration } from '../hooks/useDeterioration'
 import { resolveActorGuidance } from '../lib/actorGuidance'
 import PulseAnimation from '../components/actor/PulseAnimation'
@@ -20,8 +22,11 @@ const getAgeGroup = (age: number) => {
 const PatientActorPage: React.FC = () => {
     const { id } = useParams<{ id: string }>()
     const navigate = useNavigate()
+    const location = useLocation()
+    const initialPatient = (location.state as { patient?: Patient } | null)?.patient ?? null
     const patientId = parseInt(id || '0', 10)
-    const { patient } = usePatient(patientId)
+    const { patient: fetchedPatient, loading } = usePatient(patientId)
+    const patient = fetchedPatient || initialPatient
     const { currentVitalsText, currentVitalsStruct } = useDeterioration(patient)
 
     // 2階層管理: 'public' = スタッフ提示・QR画面（デフォルト） / 'private' = 模擬患者専用の演技＆状態確認画面
@@ -88,6 +93,10 @@ const PatientActorPage: React.FC = () => {
         }
         prevTreatments.current = currentTreatments
     }, [patient?.status, patient?.tests_completed, patient?.completed_treatments])
+
+    if (loading && !patient) {
+        return <LoadingScreen message="患者データを読み込み中" subMessage="しばらくお待ちください..." />
+    }
 
     if (!patient) {
         return (

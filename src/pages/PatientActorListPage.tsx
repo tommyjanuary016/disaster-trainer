@@ -73,7 +73,7 @@ const PatientActorListPage: React.FC = () => {
                             return (
                                 <button
                                     key={patient.id}
-                                    onClick={() => navigate(`/training/actor/${patient.id}`)}
+                                    onClick={() => navigate(`/training/actor/${patient.id}`, { state: { patient } })}
                                     style={{
                                         display: 'flex',
                                         alignItems: 'center',

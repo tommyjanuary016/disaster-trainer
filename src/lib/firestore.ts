@@ -368,8 +368,30 @@ export function subscribeToPatient(
 ): Unsubscribe {
     // 操作体験モード (他スマホと連動しないモード)
     if (getIsExperienceMode()) {
+        let active = true
         const p = getOrInitExperiencePatient(patientId)
-        callback(checkAutoTimerExpiration(p ? JSON.parse(JSON.stringify(p)) : null))
+        if (p) {
+            callback(checkAutoTimerExpiration(JSON.parse(JSON.stringify(p))))
+        } else if (!USE_MOCK && db) {
+            // 実セッション患者のIDが指定された場合はFirestoreから読み取り専用で1回だけ複製して初期化
+            const docRef = doc(db, 'patients', String(patientId))
+            getDoc(docRef)
+                .then((snap) => {
+                    if (!active) return
+                    if (snap.exists()) {
+                        const initialized = getOrInitExperiencePatient(patientId, snap.data() as Patient)
+                        callback(checkAutoTimerExpiration(initialized ? JSON.parse(JSON.stringify(initialized)) : null))
+                    } else {
+                        callback(null)
+                    }
+                })
+                .catch((e) => {
+                    console.error('[ExperienceMode] Failed to load base patient:', e)
+                    if (active) callback(null)
+                })
+        } else {
+            callback(null)
+        }
 
         if (!experienceListeners.has(patientId)) {
             experienceListeners.set(patientId, new Set())
@@ -378,6 +400,7 @@ export function subscribeToPatient(
         experienceListeners.get(patientId)!.add(wrapped)
 
         return () => {
+            active = false
             experienceListeners.get(patientId)?.delete(wrapped)
         }
     }
@@ -419,7 +442,18 @@ export function subscribeToPatient(
 export async function fetchPatient(patientId: number): Promise<Patient | null> {
     // 操作体験モード (他スマホと連動しないモード)
     if (getIsExperienceMode()) {
-        const p = getOrInitExperiencePatient(patientId)
+        let p = getOrInitExperiencePatient(patientId)
+        if (!p && !USE_MOCK && db) {
+            try {
+                const docRef = doc(db, 'patients', String(patientId))
+                const snap = await getDoc(docRef)
+                if (snap.exists()) {
+                    p = getOrInitExperiencePatient(patientId, snap.data() as Patient)
+                }
+            } catch (e) {
+                console.error('[ExperienceMode] Failed to fetch base patient:', e)
+            }
+        }
         return checkAutoTimerExpiration(p ? JSON.parse(JSON.stringify(p)) : null)
     }
 

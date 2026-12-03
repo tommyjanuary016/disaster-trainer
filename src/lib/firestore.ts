@@ -764,7 +764,8 @@ export async function updatePatientDisposition(
 export async function startTreatmentTimer(
     patientId: number,
     treatmentId: string,
-    durationMinutes: number
+    durationMinutes: number,
+    lockDevice: boolean = true
 ): Promise<ActiveTreatment> {
     const now = Date.now()
     const durationMs = durationMinutes * 60 * 1000
@@ -776,8 +777,10 @@ export async function startTreatmentTimer(
         duration_ms: durationMs,
     }
 
-    // この端末自身が開始したアクションとして保存（自端末のみロック表示するため）
-    setMyActiveAction(patientId, newAction)
+    // 非拘束処置（輸血・大量補液）以外は、自端末のみロック表示するため保存する
+    if (lockDevice) {
+        setMyActiveAction(patientId, newAction)
+    }
 
     if (getIsExperienceMode()) {
         const patient = getOrInitExperiencePatient(patientId)

@@ -203,14 +203,47 @@ const PatientDetailPage: React.FC = () => {
                         borderRadius: '10px',
                     }}>
                         <div style={{ fontSize: '0.8rem', fontWeight: 'bold', color: '#1d4ed8', marginBottom: '0.4rem' }}>
-                            ⏳ 他のスタッフが診察・処置を実施中（2人以上いれば別の診察・処置を同時に進められます）
+                            ⏳ 進行中の診察・処置（別の診察・処置を同時に進められます）
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
                             {runningActions.map(act => {
-                                const remSec = Math.max(0, Math.ceil((act.started_at + act.duration_ms - nowMs) / 1000))
+                                const remMs = Math.max(0, act.started_at + act.duration_ms - nowMs)
+                                const remSec = Math.max(0, Math.ceil(remMs / 1000))
                                 const mm = String(Math.floor(remSec / 60)).padStart(2, '0')
                                 const ss = String(remSec % 60).padStart(2, '0')
                                 const label = PROCEDURE_NAMES[act.treatment_id] || PROCEDURE_LABELS[act.treatment_id] || act.treatment_id
+
+                                // 輸血は2段階表示（到着まで10分 → 到着後、投与完了まで追加5分）
+                                if (act.treatment_id === 'blood_transfusion') {
+                                    const arrivalPhaseMs = Math.round(act.duration_ms * (10 / 15))
+                                    const elapsedMs = Math.max(0, nowMs - act.started_at)
+                                    const isWaitingArrival = elapsedMs < arrivalPhaseMs
+                                    const phaseRemSec = isWaitingArrival
+                                        ? Math.max(0, Math.ceil((arrivalPhaseMs - elapsedMs) / 1000))
+                                        : remSec
+                                    const pmm = String(Math.floor(phaseRemSec / 60)).padStart(2, '0')
+                                    const pss = String(phaseRemSec % 60).padStart(2, '0')
+                                    return (
+                                        <span key={act.action_id} style={{
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: '0.35rem',
+                                            padding: '0.25rem 0.65rem',
+                                            borderRadius: '999px',
+                                            backgroundColor: isWaitingArrival ? '#fef3c7' : '#fee2e2',
+                                            color: isWaitingArrival ? '#92400e' : '#b91c1c',
+                                            border: `1px solid ${isWaitingArrival ? '#fcd34d' : '#fca5a5'}`,
+                                            fontSize: '0.78rem',
+                                            fontWeight: 'bold',
+                                        }}>
+                                            <span>{isWaitingArrival ? '🩸 輸血製剤 到着待ち' : '🩸 輸血到着済・投与中'}</span>
+                                            <span style={{ fontFamily: 'monospace' }}>
+                                                ({isWaitingArrival ? `到着まで ${pmm}:${pss}` : `完了まで ${pmm}:${pss}`})
+                                            </span>
+                                        </span>
+                                    )
+                                }
+
                                 return (
                                     <span key={act.action_id} style={{
                                         display: 'inline-flex',
@@ -223,7 +256,7 @@ const PatientDetailPage: React.FC = () => {
                                         fontSize: '0.78rem',
                                         fontWeight: 'bold',
                                     }}>
-                                        <span>🔄 {label}</span>
+                                        <span>{act.treatment_id === 'iv_fluid' ? '💧' : '🔄'} {label}</span>
                                         <span style={{ fontFamily: 'monospace' }}>({mm}:{ss})</span>
                                     </span>
                                 )

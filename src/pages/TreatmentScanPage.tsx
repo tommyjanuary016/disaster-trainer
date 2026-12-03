@@ -18,7 +18,6 @@ const EXAM_IDS = ['head_and_neck', 'chest', 'abdomen_and_pelvis', 'limbs', 'fast
 export const TEAM_REQUIRED_PROCEDURES = [
     'needle_decompression',
     'pelvic_binder',
-    'blood_transfusion',
     'intubation',
     'ventilator',
     'surgical_airway',
@@ -38,14 +37,19 @@ export const TEAM_REQUIRED_PROCEDURES = [
     'emergency_c_section',
 ]
 
-// 1分で完了する処置（酸素・ハイフロー・心電図・点滴関連・薬剤投与）
+// 処置実行後のプレイヤー拘束（画面ロック）が不要な処置（バックグラウンドで時間経過により完了）
+export const NON_LOCKING_PROCEDURES = [
+    'iv_fluid',          // 大量補液：5分後に完了
+    'blood_transfusion', // 緊急輸血：到着まで10分＋到着後完了まで5分（計15分）
+]
+
+// 1分で完了する処置（酸素・ハイフロー・心電図・末梢静脈路・薬剤投与）
 const ONE_MINUTE_PROCEDURES = [
     'oxygen',
     'hfnc',
     'ecg',
     'iv_access',
     'iv_access_2',
-    'iv_fluid',
     'vasopressor',
     'antihypertensive',
     'antibiotics',
@@ -63,6 +67,8 @@ const THREE_MINUTE_PROCEDURES = [
 
 // 治療処置・検査のデフォルト拘束時間（分）を返す
 export const getDefaultTreatmentMinutes = (treatmentId: string, fallbackMinutes = 2): number => {
+    if (treatmentId === 'iv_fluid') return 5
+    if (treatmentId === 'blood_transfusion') return 15
     if (ONE_MINUTE_PROCEDURES.includes(treatmentId)) return 1
     if (THREE_MINUTE_PROCEDURES.includes(treatmentId)) return 3
     if (treatmentId === 'ct' || treatmentId === 'contrast_ct' || treatmentId === 'mri') return 5
@@ -325,7 +331,10 @@ const TreatmentScanPage: React.FC = () => {
 
         if (patient) {
             const matched = patient.required_treatments?.find(rt => rt.treatment_id === treatmentId)
-            const hasFixedDefault = ONE_MINUTE_PROCEDURES.includes(treatmentId) || THREE_MINUTE_PROCEDURES.includes(treatmentId)
+            const hasFixedDefault =
+                ONE_MINUTE_PROCEDURES.includes(treatmentId) ||
+                THREE_MINUTE_PROCEDURES.includes(treatmentId) ||
+                NON_LOCKING_PROCEDURES.includes(treatmentId)
             if (matched && matched.lock_timer_minutes !== undefined) {
                 treatmentName = matched.treatment_name
                 if (!hasFixedDefault && !(customLockTimes && customLockTimes[treatmentId] !== undefined)) {
@@ -481,7 +490,8 @@ const TreatmentScanPage: React.FC = () => {
                 await updatePatientFlags(pid, updates)
                 latest = patient ? { ...patient, ...updates } : null
             } else {
-                const newAction = await startTreatmentTimer(pid, treatId, timerMinutes)
+                const shouldLockDevice = !NON_LOCKING_PROCEDURES.includes(treatId)
+                const newAction = await startTreatmentTimer(pid, treatId, timerMinutes, shouldLockDevice)
                 const existingActives = (patient?.active_treatments || []).filter(
                     at => now < at.started_at + at.duration_ms
                 )
@@ -532,10 +542,18 @@ const TreatmentScanPage: React.FC = () => {
                     onCancel={handleCancel}
                     warningText={[
                         roleWarning,
+                        pendingProcedure.treatment_id === 'blood_transfusion'
+                            ? '⏱️ プレイヤーの拘束はありません。\n製剤到着まで10分 → 到着後、投与完了まで追加5分（計15分）で自動的に完了します。'
+                            : pendingProcedure.treatment_id === 'iv_fluid'
+                                ? '⏱️ プレイヤーの拘束はありません。\n開始後5分で自動的に投与完了となります。'
+                                : undefined,
                         TEAM_REQUIRED_PROCEDURES.includes(pendingProcedure.treatment_id)
                             ? `👥 必要人数: 最低医師1名を含む2名以上が揃っているか確認してください。\n⏱️ 2名とも所定の時間（${pendingProcedure.defaultMinutes}分）この場に拘束されます。`
                             : undefined,
-                        timerMinutes > 0 && pendingProcedure.treatment_id !== 'vitals' && pendingProcedure.treatment_id !== 'triage'
+                        timerMinutes > 0 &&
+                        pendingProcedure.treatment_id !== 'vitals' &&
+                        pendingProcedure.treatment_id !== 'triage' &&
+                        !NON_LOCKING_PROCEDURES.includes(pendingProcedure.treatment_id)
                             ? '🚨 開始後はタイマー完了まで患者のそばを離れないでください。'
                             : undefined
                     ].filter(Boolean).join('\n\n') || undefined}

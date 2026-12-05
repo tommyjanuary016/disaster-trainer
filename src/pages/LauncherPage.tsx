@@ -24,6 +24,30 @@ const LauncherPage: React.FC = () => {
     const [showInviteQrModal, setShowInviteQrModal] = useState(false)
     const [copySuccess, setCopySuccess] = useState(false)
 
+    // 初回・3日ぶりアクセス時の操作ガイド案内モーダル用ステート
+    const GUIDE_PROMPT_STORAGE_KEY = 'disaster_guide_prompt_last_seen_ms'
+    const GUIDE_PROMPT_INTERVAL_MS = 3 * 24 * 60 * 60 * 1000 // 3日
+    const [showGuidePromptModal, setShowGuidePromptModal] = useState(false)
+
+    const markGuidePromptSeen = () => {
+        try {
+            localStorage.setItem(GUIDE_PROMPT_STORAGE_KEY, String(Date.now()))
+        } catch {
+            // localStorage が使えない環境でもエラーにしない
+        }
+    }
+
+    const handleCloseGuidePrompt = () => {
+        markGuidePromptSeen()
+        setShowGuidePromptModal(false)
+    }
+
+    const handleOpenGuideFromPrompt = () => {
+        markGuidePromptSeen()
+        setShowGuidePromptModal(false)
+        navigate('/guide')
+    }
+
     const handleAdminClick = () => {
         setPasswordInput('')
         setPasswordError(false)
@@ -47,11 +71,25 @@ const LauncherPage: React.FC = () => {
 
     React.useEffect(() => {
         const params = new URLSearchParams(window.location.search)
-        if (params.get('select_session') === '1') {
+        const hasSelectSession = params.get('select_session') === '1'
+        const hasShowQr = params.get('show_qr') === '1'
+        if (hasSelectSession) {
             handleTrainingStartClick()
         }
-        if (params.get('show_qr') === '1') {
+        if (hasShowQr) {
             setShowInviteQrModal(true)
+        }
+        // URLパラメータによる直接起動でない場合、初回または3日ぶりアクセス時に操作ガイドを案内
+        if (!hasSelectSession && !hasShowQr) {
+            try {
+                const raw = localStorage.getItem(GUIDE_PROMPT_STORAGE_KEY)
+                const lastSeenMs = raw ? Number(raw) : NaN
+                if (!raw || Number.isNaN(lastSeenMs) || Date.now() - lastSeenMs >= GUIDE_PROMPT_INTERVAL_MS) {
+                    setShowGuidePromptModal(true)
+                }
+            } catch {
+                // localStorage 不可時は表示スキップ
+            }
         }
     }, [])
 
@@ -92,6 +130,107 @@ const LauncherPage: React.FC = () => {
 
     return (
         <div className="launcher-page" data-tour="launcher-root">
+            {/* 初回・3日ぶりアクセス時の操作ガイド案内モーダル */}
+            {showGuidePromptModal && (
+                <div className="launcher-modal-overlay" onClick={handleCloseGuidePrompt}>
+                    <div
+                        className="launcher-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: '380px', padding: '1.75rem 1.4rem 1.4rem', textAlign: 'center' }}
+                    >
+                        <div
+                            style={{
+                                width: '60px',
+                                height: '60px',
+                                borderRadius: '50%',
+                                background: 'linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%)',
+                                color: '#2563eb',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                margin: '0 auto 1rem',
+                                boxShadow: '0 4px 12px rgba(37, 99, 235, 0.14)',
+                            }}
+                        >
+                            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                                <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                            </svg>
+                        </div>
+
+                        <h2
+                            className="launcher-modal__title"
+                            style={{ fontSize: '1.2rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.6rem' }}
+                        >
+                            はじめて・お久しぶりの方へ
+                        </h2>
+
+                        <p
+                            className="launcher-modal__subtitle"
+                            style={{ fontSize: '0.88rem', color: '#475569', lineHeight: 1.6, marginBottom: '1rem' }}
+                        >
+                            訓練をスムーズに進めるため、まずは簡単な操作ガイド（マニュアル）をご確認ください。
+                        </p>
+
+                        <div
+                            style={{
+                                backgroundColor: '#f0f7ff',
+                                border: '1px solid #dbeafe',
+                                borderRadius: '12px',
+                                padding: '0.85rem 1rem',
+                                marginBottom: '1.25rem',
+                                textAlign: 'left',
+                                fontSize: '0.84rem',
+                                color: '#1e3a8a',
+                                lineHeight: 1.75,
+                                fontWeight: 500,
+                            }}
+                        >
+                            <div>・QRコードの読み取り手順</div>
+                            <div>・診察・処置タイマーの見方</div>
+                            <div>・困ったときの対処法</div>
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                            <button
+                                type="button"
+                                onClick={handleOpenGuideFromPrompt}
+                                className="button button--primary"
+                                style={{
+                                    width: '100%',
+                                    padding: '0.9rem 1rem',
+                                    fontSize: '0.98rem',
+                                    fontWeight: 700,
+                                    borderRadius: '12px',
+                                    background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
+                                    boxShadow: '0 4px 12px rgba(37, 99, 235, 0.28)',
+                                }}
+                            >
+                                📖 操作ガイドを見る
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleCloseGuidePrompt}
+                                className="button button--secondary"
+                                style={{
+                                    width: '100%',
+                                    padding: '0.8rem 1rem',
+                                    fontSize: '0.9rem',
+                                    fontWeight: 600,
+                                    borderRadius: '12px',
+                                }}
+                            >
+                                そのままトップへ進む
+                            </button>
+                        </div>
+
+                        <p style={{ marginTop: '0.9rem', marginBottom: 0, fontSize: '0.75rem', color: '#94a3b8' }}>
+                            ※トップ画面からいつでも確認できます
+                        </p>
+                    </div>
+                </div>
+            )}
+
             {/* パスワードモーダル */}
             {showPasswordModal && (
                 <div className="launcher-modal-overlay" onClick={handleModalClose}>

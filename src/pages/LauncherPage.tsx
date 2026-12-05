@@ -1,4 +1,5 @@
 import React, { useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { fetchActiveSessions, setActiveSession, activeSessionId } from '../lib/firestore'
 import { TrainingSession } from '../types/patient'
@@ -130,46 +131,43 @@ const LauncherPage: React.FC = () => {
 
     return (
         <div className="launcher-page" data-tour="launcher-root">
-            {/* 初回・3日ぶりアクセス時の操作ガイド案内（ボトムシート型・背景のトップ画面が見える設計） */}
-            {showGuidePromptModal && (
+            {/* 初回・3日ぶりアクセス時の操作ガイド案内（小型端末でも確実に収まり、背景のトップ画面も見えるコンパクト設計） */}
+            {showGuidePromptModal && createPortal(
                 <div
                     onClick={handleCloseGuidePrompt}
                     style={{
                         position: 'fixed',
-                        inset: 0,
-                        backgroundColor: 'rgba(15, 23, 42, 0.32)',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        height: '100dvh',
+                        backgroundColor: 'rgba(15, 23, 42, 0.28)',
                         display: 'flex',
-                        alignItems: 'flex-end',
+                        alignItems: 'center',
                         justifyContent: 'center',
-                        zIndex: 1000,
-                        padding: '0 0.75rem 0.75rem',
+                        zIndex: 9999,
+                        padding: '1rem',
+                        boxSizing: 'border-box',
                     }}
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
                         style={{
                             width: '100%',
-                            maxWidth: '460px',
+                            maxWidth: '360px',
+                            maxHeight: '85dvh',
+                            overflowY: 'auto',
                             backgroundColor: '#ffffff',
                             color: '#0f172a',
-                            borderRadius: '20px',
+                            borderRadius: '18px',
                             border: '1px solid #e2e8f0',
-                            boxShadow: '0 -8px 30px rgba(15, 23, 42, 0.22)',
-                            padding: '1rem 1.25rem 1.25rem',
+                            boxShadow: '0 12px 32px rgba(15, 23, 42, 0.24)',
+                            padding: '1.15rem 1.2rem 1.15rem',
                             position: 'relative',
+                            boxSizing: 'border-box',
                         }}
                     >
-                        {/* 上部ハンドルバー */}
-                        <div
-                            style={{
-                                width: '40px',
-                                height: '4px',
-                                borderRadius: '999px',
-                                backgroundColor: '#cbd5e1',
-                                margin: '0 auto 0.85rem',
-                            }}
-                        />
-
                         {/* 右上の閉じるボタン */}
                         <button
                             type="button"
@@ -177,15 +175,15 @@ const LauncherPage: React.FC = () => {
                             aria-label="閉じる"
                             style={{
                                 position: 'absolute',
-                                top: '0.85rem',
-                                right: '0.95rem',
-                                width: '32px',
-                                height: '32px',
+                                top: '0.75rem',
+                                right: '0.75rem',
+                                width: '30px',
+                                height: '30px',
                                 borderRadius: '50%',
                                 border: 'none',
                                 backgroundColor: '#f1f5f9',
                                 color: '#475569',
-                                fontSize: '1.1rem',
+                                fontSize: '1.05rem',
                                 fontWeight: 700,
                                 cursor: 'pointer',
                                 display: 'flex',
@@ -198,11 +196,11 @@ const LauncherPage: React.FC = () => {
                         </button>
 
                         {/* タイトル行 */}
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '0.55rem', paddingRight: '2rem' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem', paddingRight: '2rem' }}>
                             <div
                                 style={{
-                                    width: '36px',
-                                    height: '36px',
+                                    width: '34px',
+                                    height: '34px',
                                     borderRadius: '10px',
                                     backgroundColor: '#eff6ff',
                                     color: '#2563eb',
@@ -212,34 +210,34 @@ const LauncherPage: React.FC = () => {
                                     flexShrink: 0,
                                 }}
                             >
-                                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
                                     <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
                                     <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
                                 </svg>
                             </div>
-                            <h2 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 800, color: '#0f172a', textAlign: 'left' }}>
+                            <h2 style={{ margin: 0, fontSize: '1.02rem', fontWeight: 800, color: '#0f172a', textAlign: 'left' }}>
                                 はじめて・お久しぶりの方へ
                             </h2>
                         </div>
 
-                        <p style={{ margin: '0 0 1rem', fontSize: '0.88rem', color: '#1e293b', lineHeight: 1.55, textAlign: 'left' }}>
+                        <p style={{ margin: '0 0 0.9rem', fontSize: '0.84rem', color: '#1e293b', lineHeight: 1.5, textAlign: 'left' }}>
                             訓練前に簡単な操作ガイドを確認できます（QR読取・タイマーの見方など）。
                         </p>
 
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                             <button
                                 type="button"
                                 onClick={handleOpenGuideFromPrompt}
                                 style={{
                                     width: '100%',
-                                    padding: '0.88rem 1rem',
-                                    fontSize: '0.98rem',
+                                    padding: '0.8rem 1rem',
+                                    fontSize: '0.95rem',
                                     fontWeight: 700,
-                                    borderRadius: '12px',
+                                    borderRadius: '11px',
                                     border: 'none',
                                     background: 'linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)',
                                     color: '#ffffff',
-                                    boxShadow: '0 4px 12px rgba(37, 99, 235, 0.3)',
+                                    boxShadow: '0 4px 12px rgba(37, 99, 235, 0.28)',
                                     cursor: 'pointer',
                                 }}
                             >
@@ -250,10 +248,10 @@ const LauncherPage: React.FC = () => {
                                 onClick={handleCloseGuidePrompt}
                                 style={{
                                     width: '100%',
-                                    padding: '0.78rem 1rem',
-                                    fontSize: '0.9rem',
+                                    padding: '0.7rem 1rem',
+                                    fontSize: '0.86rem',
                                     fontWeight: 700,
-                                    borderRadius: '12px',
+                                    borderRadius: '11px',
                                     border: '1px solid #cbd5e1',
                                     backgroundColor: '#f1f5f9',
                                     color: '#334155',
@@ -264,7 +262,8 @@ const LauncherPage: React.FC = () => {
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
 
             {/* パスワードモーダル */}

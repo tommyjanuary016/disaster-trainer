@@ -335,9 +335,14 @@ const TreatmentScanPage: React.FC = () => {
                 ONE_MINUTE_PROCEDURES.includes(treatmentId) ||
                 THREE_MINUTE_PROCEDURES.includes(treatmentId) ||
                 NON_LOCKING_PROCEDURES.includes(treatmentId)
-            if (matched && matched.lock_timer_minutes !== undefined) {
+            if (matched) {
                 treatmentName = matched.treatment_name
-                if (!hasFixedDefault && !(customLockTimes && customLockTimes[treatmentId] !== undefined)) {
+                if (
+                    matched.lock_timer_minutes !== undefined &&
+                    matched.lock_timer_minutes > 0 &&
+                    !hasFixedDefault &&
+                    !(customLockTimes && customLockTimes[treatmentId] !== undefined)
+                ) {
                     initialMinutes = isTestMode ? TEST_LOCK_MIN : matched.lock_timer_minutes
                 }
             } else {

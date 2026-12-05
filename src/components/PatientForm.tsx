@@ -9,29 +9,29 @@ interface PatientFormProps {
 
 const COMMON_TREATMENTS = [
     // 気道・呼吸
-    { id: 'oxygen', name: '酸素投与', time: 5 },
-    { id: 'hfnc', name: 'ハイフロー開始 (HFNC)', time: 5 },
+    { id: 'oxygen', name: '酸素投与', time: 1 },
+    { id: 'hfnc', name: 'ハイフロー開始 (HFNC)', time: 1 },
     { id: 'intubation', name: '気管挿管', time: 5 },
     { id: 'surgical_airway', name: '外科的気道確保', time: 5 },
     { id: 'ventilator', name: '人工呼吸器開始', time: 5 },
-    { id: 'needle_decompression', name: '胸腔穿刺 (緊急脱気)', time: 5 },
+    { id: 'needle_decompression', name: '胸腔穿刺 (緊急脱気)', time: 3 },
     { id: 'chest_tube', name: '胸腔ドレーン挿入', time: 5 },
-    { id: 'gauze_towel_fixation', name: 'ガーゼ固定、タオル固定', time: 5 },
-    { id: 'three_sided_taping', name: '三辺テーピング', time: 5 },
+    { id: 'gauze_towel_fixation', name: 'ガーゼ固定、タオル固定', time: 3 },
+    { id: 'three_sided_taping', name: '三辺テーピング', time: 3 },
     // 循環・輸液・輸血
-    { id: 'iv_access', name: '静脈路確保(末梢)', time: 5 },
-    { id: 'iv_access_2', name: '静脈路確保(2本目)', time: 5 },
+    { id: 'iv_access', name: '静脈路確保(末梢)', time: 1 },
+    { id: 'iv_access_2', name: '静脈路確保(2本目)', time: 1 },
     { id: 'cv_access', name: '中心静脈路確保', time: 5 },
     { id: 'quinton_catheter', name: '血管アクセスカテーテル挿入 (クイントン)', time: 5 },
-    { id: 'iv_fluid', name: '外液急速投与', time: 1 },
-    { id: 'blood_transfusion', name: '緊急輸血 (RBC/FFP/PC)', time: 5 },
+    { id: 'iv_fluid', name: '外液急速投与', time: 5 },
+    { id: 'blood_transfusion', name: '緊急輸血 (RBC/FFP/PC)', time: 15 },
     // 薬剤投与
-    { id: 'vasopressor', name: '昇圧剤投与', time: 5 },
-    { id: 'antihypertensive', name: '降圧剤投与', time: 5 },
-    { id: 'antibiotics', name: '抗菌薬投与', time: 5 },
-    { id: 'sedation', name: '鎮静・鎮痛薬投与', time: 5 },
+    { id: 'vasopressor', name: '昇圧剤投与', time: 1 },
+    { id: 'antihypertensive', name: '降圧剤投与', time: 1 },
+    { id: 'antibiotics', name: '抗菌薬投与', time: 1 },
+    { id: 'sedation', name: '鎮静・鎮痛薬投与', time: 1 },
     // 蘇生・外科的介入・高度医療
-    { id: 'pelvic_binder', name: 'サムスリング装着 (骨盤固定)', time: 5 },
+    { id: 'pelvic_binder', name: 'サムスリング装着 (骨盤固定)', time: 3 },
     { id: 'cpr', name: '胸骨圧迫 / ACLS', time: 5 },
     { id: 'fasciotomy', name: '減張切開', time: 5 },
     { id: 'open_cardiac_massage', name: '開胸心マ', time: 5 },
@@ -43,14 +43,14 @@ const COMMON_TREATMENTS = [
     { id: 'pcps', name: 'PCPS (VA-ECMO)', time: 5 },
     // 整形・その他
     { id: 'pericardiocentesis', name: '心嚢穿刺ドレナージ', time: 5 },
-    { id: 'splint', name: 'シーネ固定', time: 5 },
+    { id: 'splint', name: 'シーネ固定', time: 3 },
     { id: 'traction', name: '直達牽引', time: 5 },
-    { id: 'suture', name: '挫創処置 (洗浄縫合)', time: 5 },
+    { id: 'suture', name: '挫創処置 (洗浄縫合)', time: 2 },
     // 検査関係
-    { id: 'xray', name: 'レントゲン(X-P)', time: 3 },
+    { id: 'xray', name: 'レントゲン(X-P)', time: 2 },
     { id: 'ct', name: 'CT画像検査', time: 5 },
-    { id: 'blood_test', name: '血液検査', time: 5 },
-    { id: 'blood_gas', name: '血液ガス', time: 3 },
+    { id: 'blood_test', name: '血液検査', time: 2 },
+    { id: 'blood_gas', name: '血液ガス', time: 2 },
 ]
 
 // ------------------------------------------------------------------

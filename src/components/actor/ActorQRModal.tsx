@@ -168,23 +168,40 @@ export const ActorQRModal: React.FC<ActorQRModalProps> = ({ onClose, patientName
               </p>
             )}
 
-            {/* QRコード表示枠（大きく見やすく） */}
+            {/* QRコード表示枠（青枠＋帯ラベルで「処置QR」を一目で識別） */}
             <div style={{
-              padding: '1rem',
               backgroundColor: '#ffffff',
-              border: '3px solid #2563eb',
+              border: '4px solid #2563eb',
               borderRadius: '16px',
-              boxShadow: '0 4px 12px rgba(37, 99, 235, 0.15)',
-              margin: '0.5rem 0 1rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
+              boxShadow: '0 6px 18px rgba(37, 99, 235, 0.2)',
+              margin: '0.25rem 0 1rem',
+              overflow: 'hidden',
+              width: '100%',
+              maxWidth: '280px',
             }}>
-              <img
-                src={generateInlineQrSvg(selectedItem.qrData, 240)}
-                alt={selectedItem.name}
-                style={{ width: '240px', height: '240px', display: 'block' }}
-              />
+              <div style={{
+                backgroundColor: '#2563eb',
+                color: '#ffffff',
+                padding: '0.45rem 0.75rem',
+                fontSize: '0.9rem',
+                fontWeight: 800,
+                letterSpacing: '0.02em',
+              }}>
+                🔵 処置QR
+              </div>
+              <div style={{
+                padding: '0.9rem',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+                <img
+                  src={generateInlineQrSvg(selectedItem.qrData, 220)}
+                  alt={selectedItem.name}
+                  style={{ width: '220px', height: '220px', display: 'block' }}
+                />
+              </div>
             </div>
 
             <div style={{

@@ -375,7 +375,7 @@ const TreatmentScanPage: React.FC = () => {
         if (!patient) return
         const parsedRaw = parseQRCode(text)
         if (parsedRaw && parsedRaw.type === 'patient') {
-            reportScanError('患者QRコードです。ここでは手技QRまたは物品QRを読み取ってください。')
+            reportScanError('❌ これは【緑の患者QR】です。ここでは【青色の処置QR】を読み取ってください。')
             return
         }
 
@@ -646,7 +646,13 @@ const TreatmentScanPage: React.FC = () => {
 
                 {activeTab === 'qr' ? (
                     <>
-                        <p className="instruction-text">カメラ起動ボタンを押して手技QRまたは物品QRコードをスキャンしてください。</p>
+                        <p className="instruction-text">
+                            <span style={{ display: 'inline-block', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #93c5fd', borderRadius: '9999px', padding: '0.2rem 0.7rem', fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.35rem' }}>
+                                🔵 青色の『処置QR』を読み取ってください
+                            </span>
+                            <br />
+                            カメラ起動ボタンを押して手技QRまたは物品QRコードをスキャンしてください。
+                        </p>
 
                         <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
                             {!isCameraActive ? (
@@ -700,6 +706,8 @@ const TreatmentScanPage: React.FC = () => {
                                 readerId="treatment-reader"
                                 isStarting={isCameraStarting}
                                 error={error}
+                                themeColor="blue"
+                                guideBannerText="🔵 青色の『処置QR』を読み取ってください"
                                 onDismissError={() => setError(null)}
                             />
                         )}

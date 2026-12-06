@@ -238,21 +238,41 @@ const PatientActorPage: React.FC = () => {
                    ========================================================= */}
                 {viewLayer === 'public' ? (
                     <>
-                        {/* QRコードカード */}
+                        {/* QRコードカード（緑枠＋帯ラベルで「患者QR」を一目で識別） */}
                         <div className="card card--elevated" style={{ textAlign: 'center', margin: '0.75rem 0 1rem' }} data-tour="actor-qr">
-                            <h3 style={{ fontSize: '0.95rem', marginBottom: '0.35rem', color: 'var(--gray-700)' }}>
-                                患者QRコード（医療スタッフ提示用）
-                            </h3>
-                            <p style={{ fontSize: '0.78rem', color: 'var(--gray-500)', marginBottom: '0.85rem' }}>
-                                👩‍⚕️ 医療スタッフが「スキャンします」と言ったらこの画面を見せてください
+                            <p style={{ fontSize: '0.78rem', color: 'var(--gray-500)', marginBottom: '0.75rem' }}>
+                                👩‍⚕️ 医療スタッフが「スキャンします」と言ったらこの緑枠のQRを見せてください
                             </p>
-                            <img
-                                src={generateInlineQrSvg(`patient:${patient.id}`, 170)}
-                                alt="患者QR"
-                                style={{ width: '170px', height: '170px', margin: '0 auto', display: 'block' }}
-                            />
-                            <div style={{ marginTop: '0.5rem', fontWeight: 'bold', fontSize: '1.15rem', letterSpacing: '0.05em' }}>
-                                ID: {patient.base_patient_id || patient.id}
+                            <div style={{
+                                display: 'inline-block',
+                                border: '4px solid #16a34a',
+                                borderRadius: '16px',
+                                overflow: 'hidden',
+                                backgroundColor: '#ffffff',
+                                boxShadow: '0 6px 16px rgba(22, 163, 74, 0.18)',
+                                maxWidth: '240px',
+                                width: '100%',
+                            }}>
+                                <div style={{
+                                    backgroundColor: '#16a34a',
+                                    color: '#ffffff',
+                                    padding: '0.45rem 0.75rem',
+                                    fontSize: '0.9rem',
+                                    fontWeight: 800,
+                                    letterSpacing: '0.02em',
+                                }}>
+                                    🟢 患者QR（まずはこれ）
+                                </div>
+                                <div style={{ padding: '0.85rem 0.85rem 0.65rem' }}>
+                                    <img
+                                        src={generateInlineQrSvg(`patient:${patient.id}`, 180)}
+                                        alt="患者QR"
+                                        style={{ width: '180px', height: '180px', margin: '0 auto', display: 'block' }}
+                                    />
+                                    <div style={{ marginTop: '0.45rem', fontWeight: 800, fontSize: '1.1rem', color: '#0f172a', letterSpacing: '0.04em' }}>
+                                        患者 No.{patient.base_patient_id || patient.id}
+                                    </div>
+                                </div>
                             </div>
 
                             {/* 外見上の明らかな異常所見（視診所見のみ） */}

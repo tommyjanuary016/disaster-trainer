@@ -18,7 +18,24 @@ interface QRScannerViewportProps {
     onDismissError?: () => void
     /** エラーバナー内に表示する任意のアクション（例: セッション切替ボタン） */
     errorAction?: QRScannerErrorAction | null
+    /** 読み取るQR種別に応じたテーマカラー（患者=green / 処置=blue） */
+    themeColor?: 'green' | 'blue'
+    /** カメラ上部に常時表示する色マッチング案内テキスト */
+    guideBannerText?: string
 }
+
+const THEME_STYLES = {
+    green: {
+        border: '#16a34a',
+        badgeBg: '#16a34a',
+        corner: '#22c55e',
+    },
+    blue: {
+        border: '#2563eb',
+        badgeBg: '#2563eb',
+        corner: '#3b82f6',
+    },
+} as const
 
 /**
  * QRスキャナーのカメラ映像コンテナに、起動中スピナー・照合中バッジ・視界内エラーバナー・ピント案内を
@@ -31,15 +48,67 @@ export const QRScannerViewport: React.FC<QRScannerViewportProps> = ({
     error,
     onDismissError,
     errorAction,
+    themeColor,
+    guideBannerText,
 }) => {
+    const theme = themeColor ? THEME_STYLES[themeColor] : null
+
     return (
-        <div className="qr-reader-wrapper qr-viewport">
+        <div
+            className="qr-reader-wrapper qr-viewport"
+            style={theme ? { border: `3px solid ${theme.border}`, borderRadius: '14px', overflow: 'hidden' } : undefined}
+        >
             {/* html5-qrcode 専用コンテナ（React子要素を一切入れない） */}
             <div
                 id={readerId}
                 className="qr-reader custom-qr-scanner"
                 style={{ minHeight: isStarting ? '240px' : undefined }}
             />
+
+            {/* 色マッチング案内バナー（エラー非表示時に上端へ表示） */}
+            {guideBannerText && !error && (
+                <div
+                    style={{
+                        position: 'absolute',
+                        top: '0.6rem',
+                        left: '50%',
+                        transform: 'translateX(-50%)',
+                        zIndex: 15,
+                        backgroundColor: theme ? theme.badgeBg : '#1e293b',
+                        color: '#ffffff',
+                        padding: '0.35rem 0.85rem',
+                        borderRadius: '9999px',
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        whiteSpace: 'nowrap',
+                        maxWidth: '92%',
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        boxShadow: '0 4px 12px rgba(0, 0, 0, 0.35)',
+                        pointerEvents: 'none',
+                    }}
+                >
+                    {guideBannerText}
+                </div>
+            )}
+
+            {/* テーマカラー連動の四隅スキャンガイド枠 */}
+            {theme && !isStarting && (
+                <div
+                    aria-hidden="true"
+                    style={{
+                        position: 'absolute',
+                        inset: '2.6rem 1.4rem 2.4rem',
+                        pointerEvents: 'none',
+                        zIndex: 10,
+                    }}
+                >
+                    <span style={{ position: 'absolute', top: 0, left: 0, width: '24px', height: '24px', borderTop: `4px solid ${theme.corner}`, borderLeft: `4px solid ${theme.corner}`, borderTopLeftRadius: '6px' }} />
+                    <span style={{ position: 'absolute', top: 0, right: 0, width: '24px', height: '24px', borderTop: `4px solid ${theme.corner}`, borderRight: `4px solid ${theme.corner}`, borderTopRightRadius: '6px' }} />
+                    <span style={{ position: 'absolute', bottom: 0, left: 0, width: '24px', height: '24px', borderBottom: `4px solid ${theme.corner}`, borderLeft: `4px solid ${theme.corner}`, borderBottomLeftRadius: '6px' }} />
+                    <span style={{ position: 'absolute', bottom: 0, right: 0, width: '24px', height: '24px', borderBottom: `4px solid ${theme.corner}`, borderRight: `4px solid ${theme.corner}`, borderBottomRightRadius: '6px' }} />
+                </div>
+            )}
 
             {/* カメラ起動中ローディングオーバーレイ */}
             {isStarting && (

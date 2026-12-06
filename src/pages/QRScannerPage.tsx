@@ -171,7 +171,7 @@ const QRScannerPage: React.FC = () => {
             const trimmed = text.trim()
             const parsed = parseQRCode(trimmed)
             if (parsed && (parsed.type === 'procedure' || parsed.type === 'item')) {
-                reportScanError('手技・物品用のQRコードです。患者のQRコードを読み取ってください。')
+                reportScanError('❌ これは【青の処置QR】です。先に【緑色の患者QR】を読み取ってください。')
                 return
             }
 
@@ -432,6 +432,8 @@ const QRScannerPage: React.FC = () => {
                     isStarting={isCameraStarting}
                     isProcessingScan={isProcessingScan}
                     error={error}
+                    themeColor="green"
+                    guideBannerText="🟢 緑色の『患者QR』を読み取ってください"
                     onDismissError={() => {
                         setError(null)
                         setIsSessionMismatch(false)

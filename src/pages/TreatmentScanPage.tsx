@@ -97,7 +97,7 @@ const DOCTOR_ONLY_PROCEDURES = [
 
 // 手技IDと表示名のマッピング（全臨床リスト・日本語・カタカナ統一）
 export const PROCEDURE_NAMES: Record<string, string> = {
-    vitals:             '診療エリア詳細V/S測定',
+    vitals:             '診療エリアバイタル測定',
     triage:             'トリアージ迅速V/S測定',
     head_and_neck:      '頭頸部診察',
     chest:              '胸部診察',

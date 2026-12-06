@@ -11,7 +11,7 @@ export interface ProcedureDefinition {
 export const PROCEDURES_MASTER: ProcedureDefinition[] = [
   // 診察・バイタル
   { id: 'triage',             name: 'トリアージ迅速評価 (V/S測定)', category: '診察・評価', description: '初期バイタル測定および全身外観評価' },
-  { id: 'vitals',             name: '診療エリア詳細評価 (V/S測定)', category: '診察・評価', description: '診療エリアでの系統的バイタルサイン測定' },
+  { id: 'vitals',             name: '診療エリアバイタル測定',       category: '診察・評価', description: '診療エリアでの系統的バイタルサイン測定' },
   { id: 'head_and_neck',      name: '頭頸部診察',                   category: '診察・評価', description: '頭部外傷・頸静脈怒張・気管偏位等の確認' },
   { id: 'chest',              name: '胸部診察',                     category: '診察・評価', description: '呼吸音・胸郭変形・皮下気腫・打診痛の確認' },
   { id: 'abdomen_and_pelvis', name: '腹部・骨盤診察',               category: '診察・評価', description: '腹膜刺激徴候・骨盤動揺の確認' },

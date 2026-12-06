@@ -32,8 +32,10 @@ export const ActorQRModal: React.FC<ActorQRModalProps> = ({ onClose, patientName
     return null
   })
 
-  // 処置リストのフィルタ
-  const currentProcedures = PROCEDURES_MASTER.filter(p => p.category === selectedCategory)
+  // 処置リストのフィルタ（トリアージV/Sはトリアージ画面専用のため処置QR一覧から除外）
+  const currentProcedures = PROCEDURES_MASTER.filter(
+    p => p.category === selectedCategory && p.id !== 'triage'
+  )
   
   // 物品リストのカテゴリとフィルタ
   const itemCats = getItemCategories()
@@ -168,7 +170,7 @@ export const ActorQRModal: React.FC<ActorQRModalProps> = ({ onClose, patientName
               </p>
             )}
 
-            {/* QRコード表示枠（青枠＋帯ラベルで「処置QR」を一目で識別） */}
+            {/* QRコード表示枠（青枠＋帯ラベルで「処置QR」を一目で識別・flexShrink: 0 で高さ潰れ防止） */}
             <div style={{
               backgroundColor: '#ffffff',
               border: '4px solid #2563eb',
@@ -178,6 +180,7 @@ export const ActorQRModal: React.FC<ActorQRModalProps> = ({ onClose, patientName
               overflow: 'hidden',
               width: '100%',
               maxWidth: '280px',
+              flexShrink: 0,
             }}>
               <div style={{
                 backgroundColor: '#2563eb',
@@ -195,11 +198,14 @@ export const ActorQRModal: React.FC<ActorQRModalProps> = ({ onClose, patientName
                 flexDirection: 'column',
                 alignItems: 'center',
                 justifyContent: 'center',
+                backgroundColor: '#ffffff',
               }}>
                 <img
                   src={generateInlineQrSvg(selectedItem.qrData, 220)}
                   alt={selectedItem.name}
-                  style={{ width: '220px', height: '220px', display: 'block' }}
+                  width={220}
+                  height={220}
+                  style={{ width: '220px', height: '220px', maxWidth: '100%', display: 'block', flexShrink: 0 }}
                 />
               </div>
             </div>

@@ -109,6 +109,7 @@ export interface Patient {
     // 新しいフラグ
     tests_completed?: boolean // 放射線・検査科での検査が完了したか
     stabilization_completed?: boolean // 安定化処置がすべて完了し、悪化が停止したか
+    blood_transfusion_requested_at?: number | null // 診療エリアからの緊急輸血依頼時刻（検査科の承認・出庫待ち）
 
     // 搬出・転帰（Disposition / 終了ポイント）
     disposition?: PatientDisposition

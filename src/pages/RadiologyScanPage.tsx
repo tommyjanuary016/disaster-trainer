@@ -145,6 +145,13 @@ const RadiologyScanPage: React.FC = () => {
 
     const [selectedExam, setSelectedExam] = useState<string>('xray')
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const [statusBanner, setStatusBanner] = useState<string | null>(null)
+    const [nowMs, setNowMs] = useState<number>(() => Date.now())
+
+    useEffect(() => {
+        const id = window.setInterval(() => setNowMs(Date.now()), 1000)
+        return () => window.clearInterval(id)
+    }, [])
 
     const RADIOLOGY_EXAMS = [
         { id: 'xray', name: 'レントゲン', minutes: 2 },
@@ -152,6 +159,13 @@ const RadiologyScanPage: React.FC = () => {
         { id: 'mri', name: 'MRI', minutes: 5 },
         { id: 'contrast_ct', name: '造影CT', minutes: 5 },
     ]
+    const RADIOLOGY_IDS = RADIOLOGY_EXAMS.map(e => e.id)
+    const RADIOLOGY_LABELS: Record<string, string> = {
+        xray: 'レントゲン',
+        ct: 'CT',
+        mri: 'MRI',
+        contrast_ct: '造影CT',
+    }
 
     const handleStartExam = async () => {
         if (!patient || isSubmitting) return
@@ -164,7 +178,8 @@ const RadiologyScanPage: React.FC = () => {
             await updatePatientFlags(patient.id, { tests_completed: true })
             // 患者画面を拘束時間分ロック
             await startTreatmentTimer(patient.id, exam.id, exam.minutes)
-            alert(`${exam.name}検査を開始しました。\n患者画面を【${exam.minutes}分間】拘束・ロックし、画像結果を送信しました。`)
+            soundEngine.playScanSuccess()
+            setStatusBanner(`✅ No.${getPatientDisplayId(patient)} ${patient.name} 様の「${exam.name}」タイマー（${exam.minutes}分）を開始しました`)
             setPatient(null)
         } catch (err: any) {
             console.error('Failed to start radiology exam:', err)
@@ -280,8 +295,110 @@ const RadiologyScanPage: React.FC = () => {
             {/* タイトルバナー（放射線科のデフォルト色） */}
             <div className="scanner-hero">
                 <h2 className="scanner-hero__title">患者スキャン（放射線科）</h2>
-                <p className="scanner-hero__sub">カメラ起動ボタンを押して病着QRを読み取ってください</p>
+                <p className="scanner-hero__sub">カメラ起動ボタンを押して🟢緑色の患者QRを読み取ってください</p>
             </div>
+
+            {/* 開始完了通知バナー */}
+            {statusBanner && (
+                <div style={{
+                    margin: '0 1.25rem 0.75rem',
+                    padding: '0.75rem 1rem',
+                    backgroundColor: '#dcfce7',
+                    border: '2px solid #16a34a',
+                    borderRadius: '10px',
+                    color: '#14532d',
+                    fontSize: '0.86rem',
+                    fontWeight: 700,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: '0.5rem',
+                }}>
+                    <span>{statusBanner}</span>
+                    <button
+                        type="button"
+                        onClick={() => setStatusBanner(null)}
+                        style={{ background: 'none', border: 'none', color: '#14532d', fontWeight: 800, cursor: 'pointer', fontSize: '1rem' }}
+                    >
+                        ✕
+                    </button>
+                </div>
+            )}
+
+            {/* ⏱️ 患者別・進行中タイマー一覧（放射線科） */}
+            {(() => {
+                const runningItems: { patient: Patient; actionId: string; treatmentId: string; startedAt: number; durationMs: number }[] = []
+                sessionPatients.forEach(p => {
+                    const actives = p.active_treatments || []
+                    actives.forEach(at => {
+                        if (RADIOLOGY_IDS.includes(at.treatment_id) && nowMs < at.started_at + at.duration_ms) {
+                            runningItems.push({
+                                patient: p,
+                                actionId: at.action_id,
+                                treatmentId: at.treatment_id,
+                                startedAt: at.started_at,
+                                durationMs: at.duration_ms,
+                            })
+                        }
+                    })
+                })
+                return (
+                    <div style={{
+                        margin: '0 1.25rem 0.85rem',
+                        padding: '0.85rem 1rem',
+                        backgroundColor: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: '12px',
+                    }}>
+                        <div style={{ fontSize: '0.84rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.5rem' }}>
+                            ⏱️ 進行中の放射線検査タイマー（{runningItems.length}件）
+                        </div>
+                        {runningItems.length === 0 ? (
+                            <div style={{ fontSize: '0.8rem', color: '#64748b' }}>
+                                現在進行中の放射線検査タイマーはありません
+                            </div>
+                        ) : (
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                                {runningItems.map(item => {
+                                    const remMs = Math.max(0, item.startedAt + item.durationMs - nowMs)
+                                    const remSec = Math.max(0, Math.ceil(remMs / 1000))
+                                    const mm = String(Math.floor(remSec / 60)).padStart(2, '0')
+                                    const ss = String(remSec % 60).padStart(2, '0')
+                                    return (
+                                        <div key={`${item.patient.id}-${item.actionId}`} style={{
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'space-between',
+                                            gap: '0.5rem',
+                                            flexWrap: 'wrap',
+                                            backgroundColor: '#ffffff',
+                                            border: '1px solid #e2e8f0',
+                                            borderRadius: '8px',
+                                            padding: '0.55rem 0.75rem',
+                                        }}>
+                                            <span style={{ fontWeight: 700, fontSize: '0.86rem', color: '#0f172a' }}>
+                                                No.{getPatientDisplayId(item.patient)} {item.patient.name} 様
+                                            </span>
+                                            <span style={{
+                                                padding: '0.22rem 0.65rem',
+                                                borderRadius: '999px',
+                                                backgroundColor: '#eff6ff',
+                                                color: '#1d4ed8',
+                                                border: '1px solid #93c5fd',
+                                                fontSize: '0.78rem',
+                                                fontWeight: 800,
+                                                fontFamily: 'monospace',
+                                            }}>
+                                                {RADIOLOGY_LABELS[item.treatmentId] || item.treatmentId} 残り {mm}:{ss}
+                                            </span>
+                                        </div>
+                                    )
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )
+            })()}
 
             <div style={{ textAlign: 'center', margin: '0.5rem 1.25rem 1rem' }}>
                 <button

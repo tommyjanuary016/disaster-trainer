@@ -6,6 +6,7 @@ import { parseQRCode, ParsedQRCode } from '../types/qr'
 import { getMedicalItemById } from '../data/items'
 import QRConfirmModal from '../components/QRConfirmModal'
 import { useRole } from '../hooks/useRole'
+import { getIsExperienceMode } from '../hooks/useExperienceMode'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
 import { QRScannerViewport } from '../components/QRScannerViewport'
@@ -423,6 +424,10 @@ const TreatmentScanPage: React.FC = () => {
             reportScanError('※ この治療処置は現在他のスタッフが実施中です。重複して実施することはできません。')
             return
         }
+        if (resolved.treatment_id === 'blood_transfusion' && patient.blood_transfusion_requested_at) {
+            reportScanError('※ 緊急輸血はすでに検査科へ依頼済み（承認・出庫待ち）です。')
+            return
+        }
 
         // 必須IVルートの有無判定
         const hasAnyIvAccess = completed.includes('iv_access') || completed.includes('cv_access') || completed.includes('quinton_catheter') || completed.includes('iv_access_2')
@@ -482,7 +487,13 @@ const TreatmentScanPage: React.FC = () => {
 
         try {
             let latest: Patient | null = null
-            if (timerMinutes === 0 || treatId === 'vitals' || treatId === 'triage') {
+            if (treatId === 'blood_transfusion' && !getIsExperienceMode()) {
+                // 緊急輸血：本番・通常セッションでは検査科の承認・出庫後にタイマー開始
+                soundEngine.playScanSuccess()
+                const updates: Partial<Patient> = { blood_transfusion_requested_at: now }
+                await updatePatientFlags(pid, updates)
+                latest = patient ? { ...patient, ...updates } : null
+            } else if (timerMinutes === 0 || treatId === 'vitals' || treatId === 'triage') {
                 // 即時完了手技：バイタル測定等のみタイマーを作らず直接 completed_treatments に追加して即時反映する
                 soundEngine.playVitalMonitorBeep()
                 const currentCompleted = patient?.completed_treatments || []
@@ -548,7 +559,7 @@ const TreatmentScanPage: React.FC = () => {
                     warningText={[
                         roleWarning,
                         pendingProcedure.treatment_id === 'blood_transfusion'
-                            ? '⏱️ プレイヤーの拘束はありません。\n製剤到着まで10分 → 到着後、投与完了まで追加5分（計15分）で自動的に完了します。'
+                            ? '🩸 検査科へ緊急輸血を依頼します。\n検査科が承認・出庫を開始するとタイマー（到着10分 → 投与完了5分・計15分）が動き始めます（プレイヤーの拘束はありません）。'
                             : pendingProcedure.treatment_id === 'iv_fluid'
                                 ? '⏱️ プレイヤーの拘束はありません。\n開始後5分で自動的に投与完了となります。'
                                 : undefined,

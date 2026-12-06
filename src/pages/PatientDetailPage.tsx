@@ -194,7 +194,7 @@ const PatientDetailPage: React.FC = () => {
                     </div>
                 )}
 
-                {runningActions.length > 0 && (
+                {(runningActions.length > 0 || !!patient.blood_transfusion_requested_at) && (
                     <div style={{
                         marginBottom: '1rem',
                         padding: '0.75rem 1rem',
@@ -206,6 +206,22 @@ const PatientDetailPage: React.FC = () => {
                             ⏳ 進行中の診察・処置（別の診察・処置を同時に進められます）
                         </div>
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.4rem' }}>
+                            {patient.blood_transfusion_requested_at && !runningActions.some(a => a.treatment_id === 'blood_transfusion') && (
+                                <span style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: '0.35rem',
+                                    padding: '0.25rem 0.65rem',
+                                    borderRadius: '999px',
+                                    backgroundColor: '#fef2f2',
+                                    color: '#b91c1c',
+                                    border: '1px solid #fca5a5',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 'bold',
+                                }}>
+                                    <span>🩸 輸血依頼済（検査科の承認・出庫待ち）</span>
+                                </span>
+                            )}
                             {runningActions.map(act => {
                                 const remMs = Math.max(0, act.started_at + act.duration_ms - nowMs)
                                 const remSec = Math.max(0, Math.ceil(remMs / 1000))

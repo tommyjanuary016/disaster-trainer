@@ -154,5 +154,7 @@ export interface TrainingSession {
     treatmentLockTimeMinutes?: number;
     isTestMode?: boolean;         // 動作確認モード（全拘束時間5秒）
     sessionStartMs?: number;      // セッション開始時のUNIXタイムスタンプ（ms）
+    endedAtMs?: number | null;    // セッション終了時のUNIXタイムスタンプ（ms）
+    controllerNotes?: string;     // コントローラーの振り返り・気づきメモ
     config?: any;                 // セッションの設定全体
 }

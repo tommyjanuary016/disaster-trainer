@@ -32,6 +32,7 @@ import DashboardTab from '../components/DashboardTab'
 import { useGuideTour } from '../components/GuideTourProvider'
 import { SessionPatientSheetTab } from '../components/SessionPatientSheetTab'
 import { exportToGoogleSheets } from '../lib/sheetsExport'
+import { getLastPatientActivityMs, formatDateTimeJP } from '../lib/debriefExport'
 import { PROCEDURE_NAMES } from './TreatmentScanPage'
 import { generateInlineQrSvg } from '../lib/inlineQr'
 
@@ -566,10 +567,22 @@ const AdminPage: React.FC = () => {
     }
 
     const handleClearSession = async () => {
-        if (window.confirm('訓練を終了しますか？\n（訓練のダッシュボードと結果表示へ遷移します）')) {
+        if (window.confirm('訓練を終了しますか？\n（訓練のダッシュボードと結果表示へ遷移します。終了してもデータは消えず、管理画面下部の「過去の訓練セッション」からいつでも見直せます）')) {
             const targetId = currentSessionId || displaySessionId || activeSessionId
+            let chosenEndMs = Date.now()
+            const lastActivityMs = getLastPatientActivityMs(patients)
+            if (lastActivityMs && (chosenEndMs - lastActivityMs) > 30 * 60 * 1000) {
+                const useLastActivity = window.confirm(
+                    `最後の患者操作時刻（${formatDateTimeJP(lastActivityMs)}）から時間が経過しています。\n\n` +
+                    `「OK」：最終操作時刻を訓練終了時刻として記録する（推奨）\n` +
+                    `「キャンセル」：現在時刻を訓練終了時刻として記録する`
+                )
+                if (useLastActivity) {
+                    chosenEndMs = lastActivityMs
+                }
+            }
             if (targetId) {
-                await endTrainingSession(targetId)
+                await endTrainingSession(targetId, chosenEndMs)
             }
             setActiveSession(null)
             setCurrentSessionId(null)
@@ -1544,7 +1557,7 @@ const AdminPage: React.FC = () => {
                             color: 'var(--gray-600)',
                         }}>
                             <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--gray-600)' }}>
-                                🗂️ 過去の訓練セッション・全件ログを閲覧する
+                                🗂️ 過去の訓練セッション・振り返りログを閲覧する（終了済み {activeSessionsList.filter(s => (s.status || (s.isActive ? 'active' : 'ended')) === 'ended').length}件 / 全{activeSessionsList.length}件）
                             </summary>
                             <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
                                 <select
@@ -1708,7 +1721,11 @@ const AdminPage: React.FC = () => {
                                         }
                                         setIsExporting(true)
                                         document.body.style.cursor = 'wait'
-                                        const success = await exportToGoogleSheets(webhookUrl, patients)
+                                        const success = await exportToGoogleSheets(webhookUrl, patients, {
+                                            sessionId: displaySessionId,
+                                            sessionTitle: currentSessionTitle,
+                                            sessionStartMs: currentSessionMeta?.sessionStartMs,
+                                        })
                                         document.body.style.cursor = 'default'
                                         setIsExporting(false)
                                         if (success) {

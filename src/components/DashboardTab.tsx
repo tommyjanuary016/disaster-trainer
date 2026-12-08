@@ -5,9 +5,19 @@ import {
     startTrainingSession,
     pauseTrainingSession,
     resumeTrainingSession,
+    updateSessionControllerNotes,
     activeSessionId,
     subscribeToTrainingSession,
 } from '../lib/firestore'
+import {
+    getLastPatientActivityMs,
+    formatDateTimeJP,
+    formatMsToMinSec,
+    buildDebriefAnalytics,
+    buildGensparkPromptMarkdown,
+    downloadDebriefCSV,
+    downloadDebriefMarkdown,
+} from '../lib/debriefExport'
 import { PROCEDURE_NAMES } from '../pages/TreatmentScanPage'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { soundEngine } from '../lib/soundEngine'
@@ -187,6 +197,11 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const [viewMode, setViewMode] = useState<'command' | 'table'>('command')
     const [isCompactView, setIsCompactView] = useState(false)
     const [isUpdatingState, setIsUpdatingState] = useState(false)
+    const [controllerNotes, setControllerNotes] = useState('')
+    const [notesSaving, setNotesSaving] = useState(false)
+    const [notesSavedMsg, setNotesSavedMsg] = useState<string | null>(null)
+    const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
+    const notesInitializedSessionRef = useRef<string | null>(null)
 
     const targetSessionId = sessionId ?? activeSessionId
 
@@ -227,6 +242,10 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
             if (session?.title) {
                 setSessionTitle(session.title)
             }
+            if (notesInitializedSessionRef.current !== targetSessionId) {
+                setControllerNotes(session?.controllerNotes || '')
+                notesInitializedSessionRef.current = targetSessionId
+            }
             if (session?.status === 'ended' || session?.isActive === false) {
                 setIsSessionEnded(true)
             } else if (session?.status === 'active' || session?.status === 'paused' || session?.status === 'preparing') {
@@ -240,13 +259,31 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const isPreparing = sessionStatus === 'preparing'
     const isPaused = sessionStatus === 'paused'
 
+    // 終了済みセッションでは終了時刻（未保存の過去セッションは最終操作時刻）を基準に凍結表示する
+    const lastActivityMs = getLastPatientActivityMs(patients)
+    const effectiveEndMs = isSessionEnded
+        ? (sessionMeta?.endedAtMs || lastActivityMs || nowMs)
+        : (isPaused && sessionMeta?.pausedAtMs ? sessionMeta.pausedAtMs : nowMs)
+
     // 1秒ごとのリアルタイムクロック更新（経過時間＋各患者のTTDカウントダウン同期用）
     useEffect(() => {
         const tick = () => {
+            if (isSessionEnded) {
+                const frozenEnd = sessionMeta?.endedAtMs || lastActivityMs
+                if (frozenEnd) {
+                    setNowMs(frozenEnd)
+                    if (sessionStartMs && targetSessionId) {
+                        const pausedMs = sessionMeta?.totalPausedDurationMs || 0
+                        setElapsedSeconds(Math.max(0, Math.floor((frozenEnd - sessionStartMs - pausedMs) / 1000)))
+                    }
+                }
+                return
+            }
             if (isPaused && sessionMeta?.pausedAtMs) {
                 setNowMs(sessionMeta.pausedAtMs)
                 if (sessionStartMs && targetSessionId) {
-                    setElapsedSeconds(Math.max(0, Math.floor((sessionMeta.pausedAtMs - sessionStartMs) / 1000)))
+                    const pausedMs = sessionMeta?.totalPausedDurationMs || 0
+                    setElapsedSeconds(Math.max(0, Math.floor((sessionMeta.pausedAtMs - sessionStartMs - pausedMs) / 1000)))
                 }
                 return
             }
@@ -256,15 +293,16 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                 setElapsedSeconds(0)
                 return
             }
-            if (!isSessionEnded && sessionStartMs && targetSessionId) {
-                setElapsedSeconds(Math.max(0, Math.floor((current - sessionStartMs) / 1000)))
+            if (sessionStartMs && targetSessionId) {
+                const pausedMs = sessionMeta?.totalPausedDurationMs || 0
+                setElapsedSeconds(Math.max(0, Math.floor((current - sessionStartMs - pausedMs) / 1000)))
             }
         }
         tick()
-        if (isPaused || isPreparing) return
+        if (isSessionEnded || isPaused || isPreparing) return
         const intervalId = setInterval(tick, 1000)
         return () => clearInterval(intervalId)
-    }, [sessionStartMs, isSessionEnded, isPaused, isPreparing, sessionMeta?.pausedAtMs, targetSessionId])
+    }, [sessionStartMs, isSessionEnded, isPaused, isPreparing, sessionMeta?.pausedAtMs, sessionMeta?.endedAtMs, sessionMeta?.totalPausedDurationMs, lastActivityMs, targetSessionId])
 
     // 患者データ変化の監視 → ライブ・アクティビティ・ティッカーの自動生成 ＆ 急変アラーム音
     useEffect(() => {
@@ -465,17 +503,77 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     }
 
     const handleEndSession = async () => {
-        if (window.confirm('訓練を終了しますか？タイマーを停止し、セッションを完了状態にします。')) {
-            setFrozenElapsedSec(elapsedSeconds)
-            setIsSessionEnded(true)
-            soundEngine.playTreatmentComplete()
-            if (targetSessionId) {
-                try {
-                    await endTrainingSession(targetSessionId)
-                } catch (e) {
-                    console.error('Failed to end session', e)
-                }
+        if (!window.confirm('訓練を終了しますか？\nタイマーを停止し、セッションを完了状態にします。\n（※終了してもデータは消えず、管理画面下部の「過去の訓練セッション」からいつでも見直せます）')) {
+            return
+        }
+
+        // 最終操作時刻から30分以上経過している場合（後日終了する場合など）は終了時刻を選択可能にする
+        let chosenEndMs = Date.now()
+        if (lastActivityMs && (chosenEndMs - lastActivityMs) > 30 * 60 * 1000) {
+            const useLastActivity = window.confirm(
+                `最後の患者操作時刻（${formatDateTimeJP(lastActivityMs)}）から時間が経過しています。\n\n` +
+                `「OK」：最終操作時刻を訓練終了時刻として記録する（推奨）\n` +
+                `「キャンセル」：現在時刻を訓練終了時刻として記録する`
+            )
+            if (useLastActivity) {
+                chosenEndMs = lastActivityMs
             }
+        }
+
+        const pausedMs = sessionMeta?.totalPausedDurationMs || 0
+        const computedSec = sessionStartMs
+            ? Math.max(0, Math.floor((chosenEndMs - sessionStartMs - pausedMs) / 1000))
+            : elapsedSeconds
+
+        setFrozenElapsedSec(computedSec)
+        setElapsedSeconds(computedSec)
+        setNowMs(chosenEndMs)
+        setIsSessionEnded(true)
+        soundEngine.playTreatmentComplete()
+        if (targetSessionId) {
+            try {
+                await endTrainingSession(targetSessionId, chosenEndMs)
+            } catch (e) {
+                console.error('Failed to end session', e)
+            }
+        }
+        setShowSummary(true)
+    }
+
+    const handleSaveControllerNotes = async () => {
+        if (!targetSessionId || notesSaving) return
+        setNotesSaving(true)
+        setNotesSavedMsg(null)
+        try {
+            await updateSessionControllerNotes(targetSessionId, controllerNotes)
+            setNotesSavedMsg('メモを保存しました')
+            setTimeout(() => setNotesSavedMsg(null), 2500)
+        } catch (e) {
+            console.error('Failed to save controller notes', e)
+            setNotesSavedMsg('保存に失敗しました')
+        } finally {
+            setNotesSaving(false)
+        }
+    }
+
+    const copyTextWithFeedback = async (text: string, label: string) => {
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(text)
+            } else {
+                const ta = document.createElement('textarea')
+                ta.value = text
+                document.body.appendChild(ta)
+                ta.select()
+                document.execCommand('copy')
+                document.body.removeChild(ta)
+            }
+            setCopyFeedback(`✅ ${label}をコピーしました（そのままGensparkに貼り付けできます）`)
+            setTimeout(() => setCopyFeedback(null), 4000)
+        } catch (e) {
+            console.error('Copy failed', e)
+            setCopyFeedback('⚠️ コピーに失敗しました。Markdown保存をご利用ください。')
+            setTimeout(() => setCopyFeedback(null), 4000)
         }
     }
 
@@ -570,6 +668,9 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         return { p, idx, triageDelta, initialDelta, postDelta, dispositionDelta, deteriorated, hasFinalVs, isMissedPreTransferVs, reqCount: reqList.length, doneReqCount }
     })
 
+    // 振り返り・AI解析用詳細集計
+    const debriefAnalytics = buildDebriefAnalytics(patients, sessionStartMs)
+
     const pct = (n: number) => totalCount > 0 ? Math.round((n / totalCount) * 100) : 0
 
     // 想定トリアージ区分別ボード定義
@@ -596,7 +697,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                             DISASTER LOGIC <span style={{ color: '#38bdf8' }}>HQ</span>
                         </div>
                         <div className="hq-topbar__subtitle">
-                            {sessionTitle} — 災害対策本部 統合指揮モニタリングシステム
+                            {sessionTitle} — コントローラー進行監視・振り返りダッシュボード
                         </div>
                     </div>
                 </div>
@@ -840,7 +941,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                         const doneSteps = (doneList.includes('triage') || p.triage_time_ms ? 1 : 0) + (doneList.includes('vitals') || p.initial_vs_time_ms ? 1 : 0) + doneReqCount
                                         const progressRatio = Math.min(100, Math.round((doneSteps / totalSteps) * 100))
 
-                                        const ttd = computePatientTTD(p, nowMs)
+                                        const ttd = computePatientTTD(p, effectiveEndMs)
                                         const isCriticalCard = p.status === '悪化' || (ttd.hasTTD && !ttd.isStabilized && ttd.remainingSec <= 180)
 
                                         return (
@@ -990,7 +1091,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                     const doneTreatments = p.completed_treatments || []
                                     const doneReqCount = reqList.filter(rt => doneTreatments.includes(rt.treatment_id)).length
                                     const hasVitalsChange = checkVitalsChanged(p)
-                                    const ttd = computePatientTTD(p, nowMs)
+                                    const ttd = computePatientTTD(p, effectiveEndMs)
                                     const pad = isCompactView ? '0.35rem 0.5rem' : '0.6rem 0.75rem'
 
                                     return (
@@ -1198,9 +1299,14 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
 
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1rem' }}>
                             <div>
-                                <h2 style={{ fontSize: '1.3rem', fontWeight: 'bold', marginBottom: '0.25rem', color: '#f8fafc' }}>📋 災害対策本部 デブリーフィング・サマリー</h2>
+                                <h2 style={{ fontSize: '1.3rem', fontWeight: 'bold', marginBottom: '0.25rem', color: '#f8fafc' }}>📋 コントローラー振り返り・デブリーフィング サマリー</h2>
                                 <p style={{ fontSize: '0.85rem', color: '#94a3b8', margin: 0 }}>
                                     総訓練時間: {formattedTime} ／ 総患者数: {totalCount}名 ／ 総合評価: <strong style={{ color: '#fbbf24' }}>{teamRank} RANK (救命率 {survivalRatePct}%)</strong>
+                                    {sessionStartMs && (
+                                        <span style={{ marginLeft: '0.6rem', fontSize: '0.78rem', color: '#64748b' }}>
+                                            （開始: {formatDateTimeJP(sessionStartMs)}{isSessionEnded ? ` 〜 終了: ${formatDateTimeJP(effectiveEndMs)}` : ''}）
+                                        </span>
+                                    )}
                                 </p>
                             </div>
                         </div>
@@ -1219,6 +1325,41 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                     <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color }}>{v}<span style={{ fontSize: '0.75rem', color: '#64748b' }}>/{totalCount}</span></div>
                                 </div>
                             ))}
+                        </div>
+
+                        {/* 工程別ボトルネック ＆ トリアージ精度クイック集計 */}
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
+                            <div style={{ padding: '0.85rem 1rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.8rem' }}>
+                                <div style={{ fontWeight: 'bold', color: '#93c5fd', marginBottom: '0.45rem' }}>⏱ 工程別 平均所要時間（ボトルネック確認）</div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.25rem 0.5rem', color: '#cbd5e1' }}>
+                                    <span>病着 → トリアージ</span>
+                                    <strong style={{ color: '#c4b5fd' }}>{formatMsToMinSec(debriefAnalytics.receptionToTriage.avgMs)}</strong>
+                                    <span>トリアージ → 初期V/S</span>
+                                    <strong style={{ color: '#93c5fd' }}>{formatMsToMinSec(debriefAnalytics.triageToInitialVs.avgMs)}</strong>
+                                    <span>病着 → 必須処置完了</span>
+                                    <strong style={{ color: '#6ee7b7' }}>{formatMsToMinSec(debriefAnalytics.receptionToPostVs.avgMs)}</strong>
+                                    <span>病着 → 搬出完了</span>
+                                    <strong style={{ color: '#7dd3fc' }}>{formatMsToMinSec(debriefAnalytics.receptionToDisposition.avgMs)}</strong>
+                                </div>
+                            </div>
+                            <div style={{ padding: '0.85rem 1rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.8rem' }}>
+                                <div style={{ fontWeight: 'bold', color: '#fcd34d', marginBottom: '0.45rem' }}>🏷️ トリアージ精度・未完了処置</div>
+                                <div style={{ color: '#cbd5e1', lineHeight: '1.55' }}>
+                                    <div>
+                                        一致: <strong style={{ color: '#34d399' }}>{debriefAnalytics.triageMatchCount}</strong> ／
+                                        オーバー: <strong style={{ color: '#fbbf24' }}>{debriefAnalytics.overTriageList.length}</strong> ／
+                                        アンダー: <strong style={{ color: debriefAnalytics.underTriageList.length > 0 ? '#f87171' : '#94a3b8' }}>{debriefAnalytics.underTriageList.length}</strong>
+                                    </div>
+                                    <div style={{ marginTop: '0.3rem', fontSize: '0.75rem', color: '#94a3b8' }}>
+                                        未着手: {debriefAnalytics.untouchedCount}名 ／ 未搬出: {debriefAnalytics.undisposedCount}名
+                                    </div>
+                                    {debriefAnalytics.missedTreatmentRanking.length > 0 && (
+                                        <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', color: '#fca5a5' }}>
+                                            未完了上位: {debriefAnalytics.missedTreatmentRanking.slice(0, 3).map(t => `${t.treatmentName}(${t.missedCount})`).join(' / ')}
+                                        </div>
+                                    )}
+                                </div>
+                            </div>
                         </div>
 
                         {/* デブリーフィング着眼点：搬出前バイタル再検＆急変検証ボックス */}
@@ -1334,7 +1475,134 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                             </table>
                         </div>
 
-                        <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.75rem', justifyContent: 'flex-end', flexWrap: 'wrap' }}>
+                        {/* コントローラー気づきメモ（定性ログ → AI解析プロンプトへ自動反映） */}
+                        <div style={{ marginTop: '1.25rem', padding: '0.9rem 1rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #334155' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.45rem', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                <div style={{ fontSize: '0.84rem', fontWeight: 'bold', color: '#e2e8f0' }}>
+                                    📝 コントローラー気づきメモ（定性ログ）
+                                    <span style={{ fontSize: '0.72rem', fontWeight: 'normal', color: '#94a3b8', marginLeft: '0.5rem' }}>
+                                        ※下のGenspark解析用コピーに自動で組み込まれます
+                                    </span>
+                                </div>
+                                {targetSessionId && (
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+                                        {notesSavedMsg && (
+                                            <span style={{ fontSize: '0.75rem', color: '#34d399' }}>{notesSavedMsg}</span>
+                                        )}
+                                        <button
+                                            type="button"
+                                            onClick={handleSaveControllerNotes}
+                                            disabled={notesSaving}
+                                            className="hq-btn hq-btn--secondary"
+                                            style={{ fontSize: '0.75rem', padding: '0.3rem 0.65rem' }}
+                                        >
+                                            {notesSaving ? '保存中...' : '💾 メモを保存'}
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                            <textarea
+                                value={controllerNotes}
+                                onChange={e => setControllerNotes(e.target.value)}
+                                rows={3}
+                                placeholder="例：開始20分頃に赤エリアが混雑／QRスキャン忘れが2名発生／無線連絡はスムーズだったがストレッチャー待ちが発生..."
+                                style={{
+                                    width: '100%',
+                                    padding: '0.6rem 0.75rem',
+                                    borderRadius: '6px',
+                                    border: '1px solid #475569',
+                                    background: '#0f172a',
+                                    color: '#f8fafc',
+                                    fontSize: '0.82rem',
+                                    lineHeight: '1.5',
+                                    resize: 'vertical',
+                                    boxSizing: 'border-box',
+                                }}
+                            />
+                        </div>
+
+                        {/* AI解析・エクスポート アクションバー */}
+                        {copyFeedback && (
+                            <div style={{ marginTop: '0.85rem', padding: '0.55rem 0.85rem', borderRadius: '6px', background: 'rgba(16, 185, 129, 0.16)', border: '1px solid #10b981', color: '#6ee7b7', fontSize: '0.82rem' }}>
+                                {copyFeedback}
+                            </div>
+                        )}
+
+                        <div style={{ marginTop: '1.1rem', display: 'flex', gap: '0.55rem', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const md = buildGensparkPromptMarkdown({
+                                            mode: 'report',
+                                            sessionTitle,
+                                            sessionStartMs,
+                                            endedAtMs: isSessionEnded ? effectiveEndMs : null,
+                                            formattedDuration: formattedTime,
+                                            teamRank,
+                                            survivalRatePct,
+                                            patients,
+                                            analytics: debriefAnalytics,
+                                            controllerNotes,
+                                        })
+                                        copyTextWithFeedback(md, 'Genspark詳細解析用プロンプト＆データ')
+                                    }}
+                                    className="hq-btn hq-btn--primary"
+                                    style={{ background: '#2563eb', borderColor: '#3b82f6', color: '#ffffff', fontWeight: 600 }}
+                                >
+                                    ✨ Genspark解析用コピー
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const md = buildGensparkPromptMarkdown({
+                                            mode: 'slides',
+                                            sessionTitle,
+                                            sessionStartMs,
+                                            endedAtMs: isSessionEnded ? effectiveEndMs : null,
+                                            formattedDuration: formattedTime,
+                                            teamRank,
+                                            survivalRatePct,
+                                            patients,
+                                            analytics: debriefAnalytics,
+                                            controllerNotes,
+                                        })
+                                        copyTextWithFeedback(md, 'スライド構成用プロンプト＆データ')
+                                    }}
+                                    className="hq-btn hq-btn--secondary"
+                                    style={{ borderColor: '#8b5cf6', color: '#ddd6fe' }}
+                                >
+                                    🎞️ スライド構成用コピー
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => downloadDebriefCSV(patients, sessionTitle)}
+                                    className="hq-btn hq-btn--secondary"
+                                >
+                                    📊 振り返りCSV保存
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const md = buildGensparkPromptMarkdown({
+                                            mode: 'report',
+                                            sessionTitle,
+                                            sessionStartMs,
+                                            endedAtMs: isSessionEnded ? effectiveEndMs : null,
+                                            formattedDuration: formattedTime,
+                                            teamRank,
+                                            survivalRatePct,
+                                            patients,
+                                            analytics: debriefAnalytics,
+                                            controllerNotes,
+                                        })
+                                        downloadDebriefMarkdown(md, sessionTitle)
+                                    }}
+                                    className="hq-btn hq-btn--secondary"
+                                >
+                                    📄 解析用.md保存
+                                </button>
+                            </div>
                             <button onClick={() => setShowSummary(false)} className="hq-btn hq-btn--secondary">
                                 閉じる
                             </button>

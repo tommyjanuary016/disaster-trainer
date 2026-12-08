@@ -1369,10 +1369,11 @@ export async function resumeTrainingSession(sessionId: string): Promise<void> {
 }
 
 // ------------------------------------------------------------------
-// セッションを終了する
+// セッションを終了する（終了時刻 endedAtMs も保存して後日正確に再現可能にする）
 // ------------------------------------------------------------------
-export async function endTrainingSession(sessionId: string): Promise<void> {
-    const updates = { isActive: false, status: 'ended' as const, pausedAtMs: null }
+export async function endTrainingSession(sessionId: string, customEndedAtMs?: number): Promise<void> {
+    const endedAtMs = typeof customEndedAtMs === 'number' && customEndedAtMs > 0 ? customEndedAtMs : Date.now()
+    const updates = { isActive: false, status: 'ended' as const, pausedAtMs: null, endedAtMs }
     if (USE_MOCK || !db) {
         const meta = mockSessionStore.get(sessionId)
         if (meta) {
@@ -1395,6 +1396,27 @@ export async function endTrainingSession(sessionId: string): Promise<void> {
         activeSessionId = null
         localStorage.removeItem(STORAGE_KEY_SESSION)
     }
+}
+
+// ------------------------------------------------------------------
+// セッションのコントローラー振り返りメモを保存する
+// ------------------------------------------------------------------
+export async function updateSessionControllerNotes(sessionId: string, notes: string): Promise<void> {
+    const updates = { controllerNotes: notes }
+    if (USE_MOCK || !db) {
+        const meta = mockSessionStore.get(sessionId)
+        if (meta) {
+            const updated = { ...meta, ...updates }
+            mockSessionStore.set(sessionId, updated)
+            updateSessionCache(updated)
+            notifyMockSessionListeners(sessionId)
+        }
+        return
+    }
+    const docRef = doc(db, 'sessions', sessionId)
+    await updateDoc(docRef, updates)
+    const updatedSession = await fetchTrainingSession(sessionId)
+    if (updatedSession) updateSessionCache(updatedSession)
 }
 
 // ------------------------------------------------------------------

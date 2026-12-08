@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import { Patient, TrainingSession } from '../types/patient'
 import {
     endTrainingSession,
@@ -12,6 +13,7 @@ import {
 } from '../lib/firestore'
 import { EndSessionModal } from './EndSessionModal'
 import {
+    getPatientFirstActionMs,
     getLastPatientActivityMs,
     formatDateTimeJP,
     formatMsToMinSec,
@@ -622,11 +624,21 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         morgue:    disposedPatients.filter(p => p.disposition?.destination === 'morgue').length,
     }
 
-    // 搬出所要時間の平均（ms）
+    // サマリーモーダル表示中は背景スクロールを固定（スマホでの画面ズレ防止）
+    useEffect(() => {
+        if (!showSummary) return
+        const prevOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        return () => {
+            document.body.style.overflow = prevOverflow
+        }
+    }, [showSummary])
+
+    // 搬出所要時間の平均（ms：当該患者の初回アクション起点）
     const dispositionDurations = disposedPatients
         .map(p => {
-            const start = p.reception_time_ms || sessionStartMs
-            if (start && p.disposition?.completed_at_ms) {
+            const start = getPatientFirstActionMs(p)
+            if (start && p.disposition?.completed_at_ms && p.disposition.completed_at_ms >= start) {
                 return Math.max(0, p.disposition.completed_at_ms - start)
             }
             return null
@@ -655,13 +667,13 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         compositeScore >= 75 ? 'A' :
         compositeScore >= 60 ? 'B' : 'C'
 
-    // サマリー＆ガントチャート用：各患者の経過時間計算
+    // サマリー＆ガントチャート用：各患者の経過時間計算（当該患者の初回アクション起点）
     const summaryRows = patients.map((p, idx) => {
-        const base = p.reception_time_ms || sessionStartMs || (nowMs - 1800000)
-        const triageDelta  = p.triage_time_ms    ? Math.max(0, p.triage_time_ms    - base) : null
-        const initialDelta = p.initial_vs_time_ms ? Math.max(0, p.initial_vs_time_ms - base) : null
-        const postDelta    = p.post_vs_time_ms   ? Math.max(0, p.post_vs_time_ms   - base) : null
-        const dispositionDelta = p.disposition?.completed_at_ms ? Math.max(0, p.disposition.completed_at_ms - base) : null
+        const base = getPatientFirstActionMs(p)
+        const triageDelta      = base && p.triage_time_ms              ? Math.max(0, p.triage_time_ms              - base) : null
+        const initialDelta     = base && p.initial_vs_time_ms          ? Math.max(0, p.initial_vs_time_ms          - base) : null
+        const postDelta        = base && p.post_vs_time_ms             ? Math.max(0, p.post_vs_time_ms             - base) : null
+        const dispositionDelta = base && p.disposition?.completed_at_ms ? Math.max(0, p.disposition.completed_at_ms - base) : null
         const deteriorated = p.status === '悪化' || Boolean(p.disposition?.is_cpa_at_disposition)
         const reqList = p.required_treatments || []
         const doneList = p.completed_treatments || []
@@ -1297,14 +1309,46 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                 </div>
             </div>
 
-            {/* ───────── セッションサマリーモーダル ───────── */}
-            {showSummary && (
-                <div style={{
-                    position: 'fixed', inset: 0, background: 'rgba(2, 6, 23, 0.8)', backdropFilter: 'blur(8px)', zIndex: 9000,
-                    display: 'flex', alignItems: 'flex-start', justifyContent: 'center',
-                    padding: '1rem', paddingBottom: '3rem', overflowY: 'auto'
-                }}>
-                    <div style={{ background: '#0f172a', color: '#f8fafc', border: '1px solid rgba(56, 189, 248, 0.3)', borderRadius: '16px', width: '100%', maxWidth: '760px', padding: '1.5rem', position: 'relative', margin: 'auto', boxShadow: '0 25px 50px -12px rgba(0,0,0,0.7)' }}>
+            {/* ───────── セッションサマリーモーダル（Portalで常に表示画面の中央に配置） ───────── */}
+            {showSummary && createPortal(
+                <div
+                    style={{
+                        position: 'fixed',
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
+                        width: '100vw',
+                        height: '100dvh',
+                        background: 'rgba(2, 6, 23, 0.82)',
+                        backdropFilter: 'blur(8px)',
+                        zIndex: 9500,
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        padding: '0.75rem',
+                        boxSizing: 'border-box',
+                        overscrollBehavior: 'contain',
+                    }}
+                    onClick={() => setShowSummary(false)}
+                >
+                    <div
+                        style={{
+                            background: '#0f172a',
+                            color: '#f8fafc',
+                            border: '1px solid rgba(56, 189, 248, 0.3)',
+                            borderRadius: '16px',
+                            width: '100%',
+                            maxWidth: '760px',
+                            maxHeight: '90dvh',
+                            overflowY: 'auto',
+                            padding: '1.25rem',
+                            position: 'relative',
+                            boxShadow: '0 25px 50px -12px rgba(0,0,0,0.7)',
+                            boxSizing: 'border-box',
+                        }}
+                        onClick={e => e.stopPropagation()}
+                    >
                         <button
                             onClick={() => setShowSummary(false)}
                             style={{ position: 'absolute', top: '1rem', right: '1rem', background: 'none', border: 'none', fontSize: '1.5rem', cursor: 'pointer', color: '#94a3b8', lineHeight: 1 }}
@@ -1343,15 +1387,15 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                         {/* 工程別ボトルネック ＆ トリアージ精度クイック集計 */}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
                             <div style={{ padding: '0.85rem 1rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.8rem' }}>
-                                <div style={{ fontWeight: 'bold', color: '#93c5fd', marginBottom: '0.45rem' }}>⏱ 工程別 平均所要時間（ボトルネック確認）</div>
+                                <div style={{ fontWeight: 'bold', color: '#93c5fd', marginBottom: '0.45rem' }}>⏱ 工程別 平均所要時間（初回アクション起点）</div>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.25rem 0.5rem', color: '#cbd5e1' }}>
-                                    <span>病着 → トリアージ</span>
+                                    <span>初回アクション → トリアージ</span>
                                     <strong style={{ color: '#c4b5fd' }}>{formatMsToMinSec(debriefAnalytics.receptionToTriage.avgMs)}</strong>
                                     <span>トリアージ → 初期V/S</span>
                                     <strong style={{ color: '#93c5fd' }}>{formatMsToMinSec(debriefAnalytics.triageToInitialVs.avgMs)}</strong>
-                                    <span>病着 → 必須処置完了</span>
+                                    <span>初回アクション → 必須処置完了</span>
                                     <strong style={{ color: '#6ee7b7' }}>{formatMsToMinSec(debriefAnalytics.receptionToPostVs.avgMs)}</strong>
-                                    <span>病着 → 搬出完了</span>
+                                    <span>初回アクション → 搬出完了</span>
                                     <strong style={{ color: '#7dd3fc' }}>{formatMsToMinSec(debriefAnalytics.receptionToDisposition.avgMs)}</strong>
                                 </div>
                             </div>
@@ -1417,7 +1461,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                         })()}
 
                         {/* 患者別詳細テーブル */}
-                        <h3 style={{ fontSize: '0.9rem', fontWeight: 'bold', marginBottom: '0.5rem', color: '#e2e8f0' }}>患者別パフォーマンス（受付からの経過時間）</h3>
+                        <h3 style={{ fontSize: '0.9rem', fontWeight: 'bold', marginBottom: '0.5rem', color: '#e2e8f0' }}>患者別パフォーマンス（初回アクションからの経過時間）</h3>
                         <div style={{ overflowX: 'auto', maxHeight: '340px' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', color: '#e2e8f0' }}>
                                 <thead style={{ background: '#1e293b', borderBottom: '1px solid #334155' }}>
@@ -1621,7 +1665,8 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                             </button>
                         </div>
                     </div>
-                </div>
+                </div>,
+                document.body
             )}
             {/* 訓練終了時刻 選択・修正モーダル */}
             <EndSessionModal

@@ -2,6 +2,31 @@ import { Patient } from '../types/patient'
 import { exportCSV } from './csv'
 
 // ------------------------------------------------------------------
+// 当該患者で一番初めに行われたアクション時刻（UNIX ms）を取得
+// ※セッション開始時に全患者へ一括設定される reception_time_ms ではなく、
+//   当該患者に対する実際の初回操作時刻を起点にする
+// ------------------------------------------------------------------
+export function getPatientFirstActionMs(p: Patient): number | null {
+    const candidates: number[] = []
+    const pushIfValid = (v?: number | null) => {
+        if (typeof v === 'number' && v > 0) candidates.push(v)
+    }
+    pushIfValid(p.triage_time_ms)
+    pushIfValid(p.initial_vs_time_ms)
+    pushIfValid(p.post_vs_time_ms)
+    pushIfValid(p.timer_started_at)
+    pushIfValid(p.blood_transfusion_requested_at)
+    pushIfValid(p.disposition?.completed_at_ms)
+    if (p.active_treatments && p.active_treatments.length > 0) {
+        for (const at of p.active_treatments) {
+            pushIfValid(at.started_at)
+        }
+    }
+    if (candidates.length === 0) return null
+    return Math.min(...candidates)
+}
+
+// ------------------------------------------------------------------
 // 患者データから最終アクティビティ時刻（UNIX ms）を推定
 // ------------------------------------------------------------------
 export function getLastPatientActivityMs(patients: Patient[]): number | null {
@@ -12,7 +37,6 @@ export function getLastPatientActivityMs(patients: Patient[]): number | null {
             p.post_vs_time_ms,
             p.initial_vs_time_ms,
             p.triage_time_ms,
-            p.reception_time_ms,
             p.timer_started_at ?? undefined,
             p.blood_transfusion_requested_at ?? undefined,
         ]
@@ -182,7 +206,7 @@ export function buildDebriefAnalytics(
     const destCountMap = new Map<string, number>()
 
     for (const p of patients) {
-        const base = p.reception_time_ms || sessionStartMs || null
+        const base = getPatientFirstActionMs(p)
         if (base && p.triage_time_ms && p.triage_time_ms >= base) {
             rToT.push(p.triage_time_ms - base)
         }
@@ -253,7 +277,7 @@ export function buildDebriefAnalytics(
             return bucketMap.get(idx)!
         }
         for (const p of patients) {
-            const rMs = p.reception_time_ms || p.triage_time_ms
+            const rMs = getPatientFirstActionMs(p)
             if (rMs && rMs >= sessionStartMs) {
                 const idx = Math.floor((rMs - sessionStartMs) / 600000)
                 if (idx >= 0 && idx < 36) touch(idx).receptions++
@@ -380,11 +404,11 @@ export function buildGensparkPromptMarkdown(params: BuildPromptParams): string {
         `- 搬出完了（転帰確定）: ${analytics.disposedCount}/${analytics.totalCount}名（未搬出 ${analytics.undisposedCount}名）`,
         `- 急変・悪化発生: ${analytics.deterioratedCount}名（うち搬出時CPA: ${analytics.disposedCpaCount}名）`,
         '',
-        '## 工程別所要時間（平均 / 中央値 / 最大）',
-        `- 病着 → トリアージ: 平均 ${formatMsToMinSec(analytics.receptionToTriage.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToTriage.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToTriage.maxMs)} (n=${analytics.receptionToTriage.count})`,
+        '## 工程別所要時間（当該患者の初回アクション起点：平均 / 中央値 / 最大）',
+        `- 初回アクション → トリアージ: 平均 ${formatMsToMinSec(analytics.receptionToTriage.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToTriage.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToTriage.maxMs)} (n=${analytics.receptionToTriage.count})`,
         `- トリアージ → 初期V/S: 平均 ${formatMsToMinSec(analytics.triageToInitialVs.avgMs)} / 中央値 ${formatMsToMinSec(analytics.triageToInitialVs.medianMs)} / 最大 ${formatMsToMinSec(analytics.triageToInitialVs.maxMs)} (n=${analytics.triageToInitialVs.count})`,
-        `- 病着 → 処置完了: 平均 ${formatMsToMinSec(analytics.receptionToPostVs.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToPostVs.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToPostVs.maxMs)} (n=${analytics.receptionToPostVs.count})`,
-        `- 病着 → 搬出完了: 平均 ${formatMsToMinSec(analytics.receptionToDisposition.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToDisposition.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToDisposition.maxMs)} (n=${analytics.receptionToDisposition.count})`,
+        `- 初回アクション → 処置完了: 平均 ${formatMsToMinSec(analytics.receptionToPostVs.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToPostVs.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToPostVs.maxMs)} (n=${analytics.receptionToPostVs.count})`,
+        `- 初回アクション → 搬出完了: 平均 ${formatMsToMinSec(analytics.receptionToDisposition.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToDisposition.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToDisposition.maxMs)} (n=${analytics.receptionToDisposition.count})`,
         '',
         '## トリアージ精度',
         `- 一致: ${analytics.triageMatchCount}名 / オーバートリアージ: ${analytics.overTriageList.length}名 / アンダートリアージ: ${analytics.underTriageList.length}名 / 未測定: ${analytics.unmeasuredTriageCount}名`,
@@ -436,7 +460,7 @@ export function buildGensparkPromptMarkdown(params: BuildPromptParams): string {
     ]
 
     for (const p of patients) {
-        const base = p.reception_time_ms || sessionStartMs || null
+        const base = getPatientFirstActionMs(p)
         const tDelta = base && p.triage_time_ms ? formatMsToMinSec(p.triage_time_ms - base) : '—'
         const vsDelta = base && p.initial_vs_time_ms ? formatMsToMinSec(p.initial_vs_time_ms - base) : '—'
         const postDelta = base && p.post_vs_time_ms ? formatMsToMinSec(p.post_vs_time_ms - base) : '—'

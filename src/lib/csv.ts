@@ -510,6 +510,17 @@ export function exportCSV(patients: Patient[]): string {
             return matchedReq ? matchedReq.treatment_name : id
         }).join(' / ') || 'なし'
 
+        const firstActionCandidates = [
+            p.triage_time_ms,
+            p.initial_vs_time_ms,
+            p.post_vs_time_ms,
+            p.timer_started_at ?? undefined,
+            p.blood_transfusion_requested_at ?? undefined,
+            p.disposition?.completed_at_ms,
+            ...(p.active_treatments?.map(at => at.started_at) || []),
+        ].filter((v): v is number => typeof v === 'number' && v > 0)
+        const firstActionMs = firstActionCandidates.length > 0 ? Math.min(...firstActionCandidates) : null
+
         const row = [
             p.id,
             p.name,
@@ -519,16 +530,16 @@ export function exportCSV(patients: Patient[]): string {
             p.scene_triage_color || '未測定',
             p.diagnosis || '',
             p.status,
-            formatTime(p.reception_time_ms),
+            formatTime(firstActionMs),
             formatTime(p.triage_time_ms),
             formatTime(p.initial_vs_time_ms),
             formatTime(p.post_vs_time_ms),
-            // キー手技到達時間 (病着から処置完了まで)
-            formatDurationMs(p.reception_time_ms, p.post_vs_time_ms),
-            // トリアージ所要時間
-            formatDurationMs(p.reception_time_ms, p.triage_time_ms),
-            // 初期評価所要時間
-            formatDurationMs(p.triage_time_ms || p.reception_time_ms, p.initial_vs_time_ms),
+            // キー手技到達時間 (初回アクションから処置完了まで)
+            formatDurationMs(firstActionMs, p.post_vs_time_ms),
+            // トリアージ所要時間 (初回アクションからトリアージ完了まで)
+            formatDurationMs(firstActionMs, p.triage_time_ms),
+            // 初期評価所要時間 (トリアージまたは初回アクションから初期V/Sまで)
+            formatDurationMs(p.triage_time_ms || firstActionMs, p.initial_vs_time_ms),
             // 状態改善・安定化達成
             isImprovementAchieved ? '達成(安定化)' : (reqList.length === 0 ? '経過観察' : '未完了'),
             // 急変・悪化の有無
@@ -541,8 +552,8 @@ export function exportCSV(patients: Patient[]): string {
             p.disposition?.destination_label || '未搬出',
             // 搬出完了時刻
             formatTime(p.disposition?.completed_at_ms),
-            // 総滞留・搬出所要時間 (病着〜搬出完了)
-            formatDurationMs(p.reception_time_ms, p.disposition?.completed_at_ms),
+            // 総滞留・搬出所要時間 (初回アクション〜搬出完了)
+            formatDurationMs(firstActionMs, p.disposition?.completed_at_ms),
             // 搬出時CPA状態
             p.disposition?.is_cpa_at_disposition ? '🚨 CPA到達' : (p.disposition ? '生存' : '—'),
             // 搬出前バイタル再検

@@ -1,5 +1,5 @@
 import { Patient } from '../types/patient'
-import { evaluateTriageMatch, formatTimeHMS, formatMsToMinSec } from './debriefExport'
+import { evaluateTriageMatch, formatTimeHMS, formatMsToMinSec, getPatientFirstActionMs } from './debriefExport'
 
 export interface SheetsExportMeta {
     sessionId?: string | null
@@ -18,7 +18,7 @@ export async function exportToGoogleSheets(
             sessionId: meta?.sessionId || '',
             sessionTitle: meta?.sessionTitle || '',
             patients: patients.map(p => {
-                const base = p.reception_time_ms || meta?.sessionStartMs || null
+                const base = getPatientFirstActionMs(p)
                 const doneList = p.completed_treatments || []
                 const hasFinalVs = Boolean(p.post_vs_time_ms || doneList.filter(id => id === 'vitals').length >= 2)
                 return {
@@ -33,7 +33,7 @@ export async function exportToGoogleSheets(
                     // 振り返り・KPI分析用拡張フィールド
                     sceneTriageColor: p.scene_triage_color || '未測定',
                     triageMatch: evaluateTriageMatch(p),
-                    receptionTime: formatTimeHMS(p.reception_time_ms),
+                    receptionTime: formatTimeHMS(base),
                     triageTime: formatTimeHMS(p.triage_time_ms),
                     initialVsTime: formatTimeHMS(p.initial_vs_time_ms),
                     postVsTime: formatTimeHMS(p.post_vs_time_ms),

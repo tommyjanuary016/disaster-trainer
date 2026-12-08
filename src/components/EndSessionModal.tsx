@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react'
+import { createPortal } from 'react-dom'
 import { formatDateTimeJP, formatMsToMinSec } from '../lib/debriefExport'
 
 export interface EndSessionModalProps {
@@ -61,6 +62,16 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
         }
     }, [isOpen, mode, currentEndedAtMs, lastActivityMs])
 
+    // モーダル表示中は背景のスクロールを固定（スマホでの画面ズレ防止）
+    useEffect(() => {
+        if (!isOpen) return
+        const prevOverflow = document.body.style.overflow
+        document.body.style.overflow = 'hidden'
+        return () => {
+            document.body.style.overflow = prevOverflow
+        }
+    }, [isOpen])
+
     if (!isOpen) return null
 
     const parsedCustomMs = customDateTime ? new Date(customDateTime).getTime() : NaN
@@ -87,18 +98,25 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
         }
     }
 
-    return (
+    return createPortal(
         <div
             style={{
                 position: 'fixed',
-                inset: 0,
-                backgroundColor: 'rgba(15, 23, 42, 0.72)',
+                top: 0,
+                left: 0,
+                right: 0,
+                bottom: 0,
+                width: '100vw',
+                height: '100dvh',
+                backgroundColor: 'rgba(15, 23, 42, 0.78)',
                 backdropFilter: 'blur(4px)',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 zIndex: 10000,
                 padding: '1rem',
+                boxSizing: 'border-box',
+                overscrollBehavior: 'contain',
             }}
             onClick={onClose}
         >
@@ -106,12 +124,15 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                 style={{
                     width: '100%',
                     maxWidth: '500px',
+                    maxHeight: '90dvh',
+                    overflowY: 'auto',
                     backgroundColor: '#0f172a',
                     color: '#f8fafc',
                     borderRadius: '12px',
                     border: '1px solid #334155',
                     boxShadow: '0 20px 50px rgba(0, 0, 0, 0.45)',
                     padding: '1.35rem',
+                    boxSizing: 'border-box',
                 }}
                 onClick={e => e.stopPropagation()}
             >
@@ -298,6 +319,7 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                     </button>
                 </div>
             </div>
-        </div>
+        </div>,
+        document.body
     )
 }

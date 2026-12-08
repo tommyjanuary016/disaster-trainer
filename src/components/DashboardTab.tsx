@@ -6,9 +6,11 @@ import {
     pauseTrainingSession,
     resumeTrainingSession,
     updateSessionControllerNotes,
+    updateSessionEndedAt,
     activeSessionId,
     subscribeToTrainingSession,
 } from '../lib/firestore'
+import { EndSessionModal } from './EndSessionModal'
 import {
     getLastPatientActivityMs,
     formatDateTimeJP,
@@ -201,6 +203,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const [notesSaving, setNotesSaving] = useState(false)
     const [notesSavedMsg, setNotesSavedMsg] = useState<string | null>(null)
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
+    const [endModalMode, setEndModalMode] = useState<'end' | 'edit' | null>(null)
     const notesInitializedSessionRef = useRef<string | null>(null)
 
     const targetSessionId = sessionId ?? activeSessionId
@@ -502,24 +505,11 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         }
     }
 
-    const handleEndSession = async () => {
-        if (!window.confirm('訓練を終了しますか？\nタイマーを停止し、セッションを完了状態にします。\n（※終了してもデータは消えず、管理画面下部の「過去の訓練セッション」からいつでも見直せます）')) {
-            return
-        }
+    const handleEndSession = () => {
+        setEndModalMode('end')
+    }
 
-        // 最終操作時刻から30分以上経過している場合（後日終了する場合など）は終了時刻を選択可能にする
-        let chosenEndMs = Date.now()
-        if (lastActivityMs && (chosenEndMs - lastActivityMs) > 30 * 60 * 1000) {
-            const useLastActivity = window.confirm(
-                `最後の患者操作時刻（${formatDateTimeJP(lastActivityMs)}）から時間が経過しています。\n\n` +
-                `「OK」：最終操作時刻を訓練終了時刻として記録する（推奨）\n` +
-                `「キャンセル」：現在時刻を訓練終了時刻として記録する`
-            )
-            if (useLastActivity) {
-                chosenEndMs = lastActivityMs
-            }
-        }
-
+    const handleConfirmEndTime = async (chosenEndMs: number) => {
         const pausedMs = sessionMeta?.totalPausedDurationMs || 0
         const computedSec = sessionStartMs
             ? Math.max(0, Math.floor((chosenEndMs - sessionStartMs - pausedMs) / 1000))
@@ -528,6 +518,19 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         setFrozenElapsedSec(computedSec)
         setElapsedSeconds(computedSec)
         setNowMs(chosenEndMs)
+
+        if (endModalMode === 'edit') {
+            if (targetSessionId) {
+                try {
+                    await updateSessionEndedAt(targetSessionId, chosenEndMs)
+                } catch (e) {
+                    console.error('Failed to update session endedAtMs', e)
+                }
+            }
+            setEndModalMode(null)
+            return
+        }
+
         setIsSessionEnded(true)
         soundEngine.playTreatmentComplete()
         if (targetSessionId) {
@@ -537,6 +540,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                 console.error('Failed to end session', e)
             }
         }
+        setEndModalMode(null)
         setShowSummary(true)
     }
 
@@ -759,6 +763,15 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                 className="hq-btn hq-btn--danger"
                             >
                                 訓練終了
+                            </button>
+                        )}
+                        {isSessionEnded && targetSessionId && (
+                            <button
+                                onClick={() => setEndModalMode('edit')}
+                                className="hq-btn hq-btn--secondary"
+                                title="記録されている訓練終了時刻を任意の時刻へ修正します"
+                            >
+                                🕒 終了時刻を修正
                             </button>
                         )}
                         <button
@@ -1610,6 +1623,18 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                     </div>
                 </div>
             )}
+            {/* 訓練終了時刻 選択・修正モーダル */}
+            <EndSessionModal
+                isOpen={endModalMode !== null}
+                mode={endModalMode || 'end'}
+                sessionTitle={sessionTitle}
+                sessionStartMs={sessionStartMs}
+                currentEndedAtMs={sessionMeta?.endedAtMs || effectiveEndMs}
+                totalPausedDurationMs={sessionMeta?.totalPausedDurationMs || 0}
+                lastActivityMs={lastActivityMs}
+                onConfirm={handleConfirmEndTime}
+                onClose={() => setEndModalMode(null)}
+            />
         </div>
     )
 }

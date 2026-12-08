@@ -32,7 +32,8 @@ import DashboardTab from '../components/DashboardTab'
 import { useGuideTour } from '../components/GuideTourProvider'
 import { SessionPatientSheetTab } from '../components/SessionPatientSheetTab'
 import { exportToGoogleSheets } from '../lib/sheetsExport'
-import { getLastPatientActivityMs, formatDateTimeJP } from '../lib/debriefExport'
+import { getLastPatientActivityMs } from '../lib/debriefExport'
+import { EndSessionModal } from '../components/EndSessionModal'
 import { PROCEDURE_NAMES } from './TreatmentScanPage'
 import { generateInlineQrSvg } from '../lib/inlineQr'
 
@@ -107,6 +108,7 @@ const AdminPage: React.FC = () => {
         }
     }, [isControllerTour, currentStepIndex])
     const [isCleanupModalOpen, setIsCleanupModalOpen] = useState(false)
+    const [showEndSessionModal, setShowEndSessionModal] = useState(false)
     const [allPatientsForCleanup, setAllPatientsForCleanup] = useState<Patient[]>([])
     const location = useLocation()
 
@@ -566,30 +568,21 @@ const AdminPage: React.FC = () => {
         await loadActiveSessions()
     }
 
-    const handleClearSession = async () => {
-        if (window.confirm('訓練を終了しますか？\n（訓練のダッシュボードと結果表示へ遷移します。終了してもデータは消えず、管理画面下部の「過去の訓練セッション」からいつでも見直せます）')) {
-            const targetId = currentSessionId || displaySessionId || activeSessionId
-            let chosenEndMs = Date.now()
-            const lastActivityMs = getLastPatientActivityMs(patients)
-            if (lastActivityMs && (chosenEndMs - lastActivityMs) > 30 * 60 * 1000) {
-                const useLastActivity = window.confirm(
-                    `最後の患者操作時刻（${formatDateTimeJP(lastActivityMs)}）から時間が経過しています。\n\n` +
-                    `「OK」：最終操作時刻を訓練終了時刻として記録する（推奨）\n` +
-                    `「キャンセル」：現在時刻を訓練終了時刻として記録する`
-                )
-                if (useLastActivity) {
-                    chosenEndMs = lastActivityMs
-                }
-            }
-            if (targetId) {
-                await endTrainingSession(targetId, chosenEndMs)
-            }
-            setActiveSession(null)
-            setCurrentSessionId(null)
-            setSessionEnded(true)
-            await loadActiveSessions()
-            setActiveTab('dashboard') // 訓練終了時にダッシュボード結果画面へ遷移
+    const handleClearSession = () => {
+        setShowEndSessionModal(true)
+    }
+
+    const handleConfirmClearSession = async (chosenEndMs: number) => {
+        const targetId = currentSessionId || displaySessionId || activeSessionId
+        if (targetId) {
+            await endTrainingSession(targetId, chosenEndMs)
         }
+        setShowEndSessionModal(false)
+        setActiveSession(null)
+        setCurrentSessionId(null)
+        setSessionEnded(true)
+        await loadActiveSessions()
+        setActiveTab('dashboard') // 訓練終了時にダッシュボード結果画面へ遷移
     }
 
     const handleReturnToMaster = () => {
@@ -2146,6 +2139,16 @@ const AdminPage: React.FC = () => {
                     }}
                 />
             )}
+            <EndSessionModal
+                isOpen={showEndSessionModal}
+                mode="end"
+                sessionTitle={currentSessionTitle || undefined}
+                sessionStartMs={currentSessionMeta?.sessionStartMs}
+                totalPausedDurationMs={currentSessionMeta?.totalPausedDurationMs || 0}
+                lastActivityMs={getLastPatientActivityMs(patients)}
+                onConfirm={handleConfirmClearSession}
+                onClose={() => setShowEndSessionModal(false)}
+            />
         </div>
     )
 }

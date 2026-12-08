@@ -1420,6 +1420,27 @@ export async function updateSessionControllerNotes(sessionId: string, notes: str
 }
 
 // ------------------------------------------------------------------
+// 終了済みセッションの終了時刻（endedAtMs）を後から修正する
+// ------------------------------------------------------------------
+export async function updateSessionEndedAt(sessionId: string, endedAtMs: number): Promise<void> {
+    const updates = { endedAtMs }
+    if (USE_MOCK || !db) {
+        const meta = mockSessionStore.get(sessionId)
+        if (meta) {
+            const updated = { ...meta, ...updates }
+            mockSessionStore.set(sessionId, updated)
+            updateSessionCache(updated)
+            notifyMockSessionListeners(sessionId)
+        }
+        return
+    }
+    const docRef = doc(db, 'sessions', sessionId)
+    await updateDoc(docRef, updates)
+    const updatedSession = await fetchTrainingSession(sessionId)
+    if (updatedSession) updateSessionCache(updatedSession)
+}
+
+// ------------------------------------------------------------------
 // 指定セッションと紐づく患者データを一括削除する（マスター患者は保護）
 // ------------------------------------------------------------------
 export async function deleteSessionWithPatients(sessionId: string): Promise<{ deletedPatients: number }> {

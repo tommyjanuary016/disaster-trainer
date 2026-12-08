@@ -1179,12 +1179,12 @@ export function subscribeToTrainingSession(
 // ------------------------------------------------------------------
 // 準備中のセッションを開始する（この瞬間からプレイヤー選択可能＆悪化開始）
 // ------------------------------------------------------------------
-export async function startTrainingSession(sessionId: string): Promise<void> {
-    const now = Date.now()
+export async function startTrainingSession(sessionId: string, customStartMs?: number): Promise<void> {
+    const startMs = typeof customStartMs === 'number' && customStartMs > 0 ? customStartMs : Date.now()
     const updates = {
         status: 'active' as const,
         isActive: true,
-        sessionStartMs: now,
+        sessionStartMs: startMs,
         pausedAtMs: null,
         totalPausedDurationMs: 0,
     }
@@ -1199,7 +1199,7 @@ export async function startTrainingSession(sessionId: string): Promise<void> {
         }
         mockStore.forEach((p, id) => {
             if (p.session_id === sessionId) {
-                p.reception_time_ms = now
+                p.reception_time_ms = startMs
                 notifyMockListeners(id)
             }
         })
@@ -1216,7 +1216,7 @@ export async function startTrainingSession(sessionId: string): Promise<void> {
     for (let i = 0; i < snap.docs.length; i += 450) {
         const batch = writeBatch(db)
         snap.docs.slice(i, i + 450).forEach(d => {
-            batch.update(d.ref, { reception_time_ms: now })
+            batch.update(d.ref, { reception_time_ms: startMs })
         })
         await batch.commit()
     }
@@ -1403,6 +1403,27 @@ export async function endTrainingSession(sessionId: string, customEndedAtMs?: nu
 // ------------------------------------------------------------------
 export async function updateSessionControllerNotes(sessionId: string, notes: string): Promise<void> {
     const updates = { controllerNotes: notes }
+    if (USE_MOCK || !db) {
+        const meta = mockSessionStore.get(sessionId)
+        if (meta) {
+            const updated = { ...meta, ...updates }
+            mockSessionStore.set(sessionId, updated)
+            updateSessionCache(updated)
+            notifyMockSessionListeners(sessionId)
+        }
+        return
+    }
+    const docRef = doc(db, 'sessions', sessionId)
+    await updateDoc(docRef, updates)
+    const updatedSession = await fetchTrainingSession(sessionId)
+    if (updatedSession) updateSessionCache(updatedSession)
+}
+
+// ------------------------------------------------------------------
+// セッションの開始時刻（sessionStartMs）を後から修正する
+// ------------------------------------------------------------------
+export async function updateSessionStartAt(sessionId: string, sessionStartMs: number): Promise<void> {
+    const updates = { sessionStartMs }
     if (USE_MOCK || !db) {
         const meta = mockSessionStore.get(sessionId)
         if (meta) {

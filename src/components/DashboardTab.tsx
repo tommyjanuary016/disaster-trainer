@@ -7,11 +7,12 @@ import {
     pauseTrainingSession,
     resumeTrainingSession,
     updateSessionControllerNotes,
+    updateSessionStartAt,
     updateSessionEndedAt,
     activeSessionId,
     subscribeToTrainingSession,
 } from '../lib/firestore'
-import { EndSessionModal } from './EndSessionModal'
+import { EndSessionModal, SessionTimeModalMode } from './EndSessionModal'
 import {
     getPatientFirstActionMs,
     getLastPatientActivityMs,
@@ -205,7 +206,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const [notesSaving, setNotesSaving] = useState(false)
     const [notesSavedMsg, setNotesSavedMsg] = useState<string | null>(null)
     const [copyFeedback, setCopyFeedback] = useState<string | null>(null)
-    const [endModalMode, setEndModalMode] = useState<'end' | 'edit' | null>(null)
+    const [endModalMode, setEndModalMode] = useState<SessionTimeModalMode | null>(null)
     const notesInitializedSessionRef = useRef<string | null>(null)
 
     const targetSessionId = sessionId ?? activeSessionId
@@ -265,6 +266,12 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const isPaused = sessionStatus === 'paused'
 
     // 終了済みセッションでは終了時刻（未保存の過去セッションは最終操作時刻）を基準に凍結表示する
+    const firstActivityMs = (() => {
+        const times = patients
+            .map(p => getPatientFirstActionMs(p))
+            .filter((t): t is number => typeof t === 'number' && t > 0)
+        return times.length > 0 ? Math.min(...times) : null
+    })()
     const lastActivityMs = getLastPatientActivityMs(patients)
     const effectiveEndMs = isSessionEnded
         ? (sessionMeta?.endedAtMs || lastActivityMs || nowMs)
@@ -468,18 +475,9 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const formattedTime = msToDisplay(displaySec * 1000)
     const showTimer = !!targetSessionId && (sessionStartMs !== null || isPreparing)
 
-    const handleStartSession = async () => {
+    const handleStartSession = () => {
         if (!targetSessionId || isUpdatingState) return
-        if (!window.confirm('訓練を開始しますか？\n（この瞬間からプレイヤーがセッションを選択でき、経過時間と急変カウントダウンが始まります）')) return
-        setIsUpdatingState(true)
-        try {
-            await startTrainingSession(targetSessionId)
-            soundEngine.playVitalMonitorBeep()
-        } catch (e) {
-            console.error('Failed to start session', e)
-        } finally {
-            setIsUpdatingState(false)
-        }
+        setEndModalMode('start')
     }
 
     const handlePauseSession = async () => {
@@ -511,20 +509,55 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         setEndModalMode('end')
     }
 
-    const handleConfirmEndTime = async (chosenEndMs: number) => {
+    const handleConfirmEndTime = async (chosenMs: number) => {
         const pausedMs = sessionMeta?.totalPausedDurationMs || 0
+
+        if (endModalMode === 'start') {
+            if (targetSessionId) {
+                setIsUpdatingState(true)
+                try {
+                    await startTrainingSession(targetSessionId, chosenMs)
+                    setSessionStartMs(chosenMs)
+                    soundEngine.playVitalMonitorBeep()
+                } catch (e) {
+                    console.error('Failed to start session', e)
+                } finally {
+                    setIsUpdatingState(false)
+                }
+            }
+            setEndModalMode(null)
+            return
+        }
+
+        if (endModalMode === 'editStart') {
+            if (targetSessionId) {
+                try {
+                    await updateSessionStartAt(targetSessionId, chosenMs)
+                    setSessionStartMs(chosenMs)
+                    const refEnd = isSessionEnded ? (sessionMeta?.endedAtMs || effectiveEndMs) : Date.now()
+                    const recomputedSec = Math.max(0, Math.floor((refEnd - chosenMs - pausedMs) / 1000))
+                    if (isSessionEnded) setFrozenElapsedSec(recomputedSec)
+                    setElapsedSeconds(recomputedSec)
+                } catch (e) {
+                    console.error('Failed to update session startAt', e)
+                }
+            }
+            setEndModalMode(null)
+            return
+        }
+
         const computedSec = sessionStartMs
-            ? Math.max(0, Math.floor((chosenEndMs - sessionStartMs - pausedMs) / 1000))
+            ? Math.max(0, Math.floor((chosenMs - sessionStartMs - pausedMs) / 1000))
             : elapsedSeconds
 
         setFrozenElapsedSec(computedSec)
         setElapsedSeconds(computedSec)
-        setNowMs(chosenEndMs)
+        setNowMs(chosenMs)
 
         if (endModalMode === 'edit') {
             if (targetSessionId) {
                 try {
-                    await updateSessionEndedAt(targetSessionId, chosenEndMs)
+                    await updateSessionEndedAt(targetSessionId, chosenMs)
                 } catch (e) {
                     console.error('Failed to update session endedAtMs', e)
                 }
@@ -537,7 +570,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         soundEngine.playTreatmentComplete()
         if (targetSessionId) {
             try {
-                await endTrainingSession(targetSessionId, chosenEndMs)
+                await endTrainingSession(targetSessionId, chosenMs)
             } catch (e) {
                 console.error('Failed to end session', e)
             }
@@ -775,6 +808,15 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                 className="hq-btn hq-btn--danger"
                             >
                                 訓練終了
+                            </button>
+                        )}
+                        {!isPreparing && targetSessionId && (
+                            <button
+                                onClick={() => setEndModalMode('editStart')}
+                                className="hq-btn hq-btn--secondary"
+                                title="記録されている訓練開始時刻を任意の時刻へ修正します"
+                            >
+                                🕒 開始時刻を修正
                             </button>
                         )}
                         {isSessionEnded && targetSessionId && (
@@ -1294,7 +1336,10 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                         {teamRank} RANK
                     </div>
                     <div className="hq-score-card__survival">
-                        （救命率 {survivalRatePct}%）
+                        （救命率 {survivalRatePct}% ／ 総合 {compositeScore}点）
+                    </div>
+                    <div style={{ fontSize: '0.68rem', color: '#64748b', textAlign: 'center', marginTop: '-0.2rem', marginBottom: '0.45rem', lineHeight: 1.35 }}>
+                        救命率65%＋必須処置35%（S:90+ / A:75+ / B:60+ / C:59以下）
                     </div>
                     <div className="hq-score-card__metrics">
                         <div className="hq-score-card__metric-row">
@@ -1668,14 +1713,15 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                 </div>,
                 document.body
             )}
-            {/* 訓練終了時刻 選択・修正モーダル */}
+            {/* 訓練開始・終了時刻 選択・修正モーダル */}
             <EndSessionModal
                 isOpen={endModalMode !== null}
                 mode={endModalMode || 'end'}
                 sessionTitle={sessionTitle}
                 sessionStartMs={sessionStartMs}
-                currentEndedAtMs={sessionMeta?.endedAtMs || effectiveEndMs}
+                currentEndedAtMs={isSessionEnded ? (sessionMeta?.endedAtMs || effectiveEndMs) : null}
                 totalPausedDurationMs={sessionMeta?.totalPausedDurationMs || 0}
+                firstActivityMs={firstActivityMs}
                 lastActivityMs={lastActivityMs}
                 onConfirm={handleConfirmEndTime}
                 onClose={() => setEndModalMode(null)}

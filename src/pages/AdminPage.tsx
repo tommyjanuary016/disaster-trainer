@@ -109,6 +109,7 @@ const AdminPage: React.FC = () => {
     }, [isControllerTour, currentStepIndex])
     const [isCleanupModalOpen, setIsCleanupModalOpen] = useState(false)
     const [showEndSessionModal, setShowEndSessionModal] = useState(false)
+    const [startTargetSessionId, setStartTargetSessionId] = useState<string | null>(null)
     const [allPatientsForCleanup, setAllPatientsForCleanup] = useState<Patient[]>([])
     const location = useLocation()
 
@@ -541,12 +542,18 @@ const AdminPage: React.FC = () => {
         }
     }
 
-    const handleStartPreparedSession = async (sessionId: string) => {
-        if (!window.confirm('この訓練セッションを開始しますか？\n（この瞬間からプレイヤーが選択できるようになり、タイマーと悪化判定が動き始めます）')) return
+    const handleStartPreparedSession = (sessionId: string) => {
+        setStartTargetSessionId(sessionId)
+    }
+
+    const handleConfirmStartPreparedSession = async (chosenStartMs: number) => {
+        if (!startTargetSessionId) return
+        const sessionId = startTargetSessionId
         document.body.style.cursor = 'wait'
         try {
-            await startTrainingSession(sessionId)
+            await startTrainingSession(sessionId, chosenStartMs)
             await loadActiveSessions()
+            setStartTargetSessionId(null)
             setCurrentSessionId(sessionId)
             setDisplaySessionId(sessionId)
             setSessionEnded(false)
@@ -2148,6 +2155,13 @@ const AdminPage: React.FC = () => {
                 lastActivityMs={getLastPatientActivityMs(patients)}
                 onConfirm={handleConfirmClearSession}
                 onClose={() => setShowEndSessionModal(false)}
+            />
+            <EndSessionModal
+                isOpen={startTargetSessionId !== null}
+                mode="start"
+                sessionTitle={activeSessionsList.find(s => s.id === startTargetSessionId)?.title}
+                onConfirm={handleConfirmStartPreparedSession}
+                onClose={() => setStartTargetSessionId(null)}
             />
         </div>
     )

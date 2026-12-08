@@ -2,15 +2,18 @@ import React, { useState, useEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { formatDateTimeJP, formatMsToMinSec } from '../lib/debriefExport'
 
+export type SessionTimeModalMode = 'start' | 'editStart' | 'end' | 'edit'
+
 export interface EndSessionModalProps {
     isOpen: boolean
-    mode?: 'end' | 'edit'
+    mode?: SessionTimeModalMode
     sessionTitle?: string
     sessionStartMs?: number | null
     currentEndedAtMs?: number | null
     totalPausedDurationMs?: number
+    firstActivityMs?: number | null
     lastActivityMs?: number | null
-    onConfirm: (endedAtMs: number) => void | Promise<void>
+    onConfirm: (selectedMs: number) => void | Promise<void>
     onClose: () => void
 }
 
@@ -31,22 +34,32 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
     sessionStartMs,
     currentEndedAtMs,
     totalPausedDurationMs = 0,
+    firstActivityMs,
     lastActivityMs,
     onConfirm,
     onClose,
 }) => {
     const [nowMs, setNowMs] = useState<number>(() => Date.now())
-    const [choice, setChoice] = useState<'now' | 'lastActivity' | 'custom'>('now')
+    const [choice, setChoice] = useState<'now' | 'activity' | 'custom'>('now')
     const [customDateTime, setCustomDateTime] = useState<string>('')
     const [isSubmitting, setIsSubmitting] = useState(false)
+
+    const isStartMode = mode === 'start' || mode === 'editStart'
+    const activityRefMs = isStartMode ? firstActivityMs : lastActivityMs
 
     useEffect(() => {
         if (!isOpen) return
         const current = Date.now()
         setNowMs(current)
 
-        // 初期選択とカスタム日時のデフォルト値を決定
-        if (mode === 'edit') {
+        if (mode === 'start') {
+            setChoice('now')
+            setCustomDateTime(toDatetimeLocalValue(current))
+        } else if (mode === 'editStart') {
+            setChoice('custom')
+            const baseDefault = sessionStartMs || firstActivityMs || current
+            setCustomDateTime(toDatetimeLocalValue(baseDefault))
+        } else if (mode === 'edit') {
             setChoice('custom')
             const baseDefault = currentEndedAtMs || lastActivityMs || current
             setCustomDateTime(toDatetimeLocalValue(baseDefault))
@@ -60,7 +73,7 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                 setCustomDateTime(toDatetimeLocalValue(lastActivityMs || current))
             }
         }
-    }, [isOpen, mode, currentEndedAtMs, lastActivityMs])
+    }, [isOpen, mode, sessionStartMs, currentEndedAtMs, firstActivityMs, lastActivityMs])
 
     // モーダル表示中は背景のスクロールを固定（スマホでの画面ズレ防止）
     useEffect(() => {
@@ -75,28 +88,59 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
     if (!isOpen) return null
 
     const parsedCustomMs = customDateTime ? new Date(customDateTime).getTime() : NaN
-    const selectedEndMs: number | null =
+    const selectedMs: number | null =
         choice === 'now'
             ? nowMs
-            : choice === 'lastActivity'
-                ? (lastActivityMs || nowMs)
+            : choice === 'activity'
+                ? (activityRefMs || nowMs)
                 : (!Number.isNaN(parsedCustomMs) ? parsedCustomMs : null)
 
-    const isBeforeStart = Boolean(sessionStartMs && selectedEndMs && selectedEndMs < sessionStartMs)
-    const previewDurationMs =
-        sessionStartMs && selectedEndMs && selectedEndMs >= sessionStartMs
-            ? Math.max(0, selectedEndMs - sessionStartMs - totalPausedDurationMs)
-            : null
+    const isInvalidOrder = isStartMode
+        ? Boolean(mode === 'editStart' && currentEndedAtMs && selectedMs && selectedMs > currentEndedAtMs)
+        : Boolean(sessionStartMs && selectedMs && selectedMs < sessionStartMs)
+
+    const previewDurationMs = (() => {
+        if (!selectedMs || isInvalidOrder) return null
+        if (isStartMode) {
+            if (mode === 'editStart' && currentEndedAtMs && currentEndedAtMs >= selectedMs) {
+                return Math.max(0, currentEndedAtMs - selectedMs - totalPausedDurationMs)
+            }
+            return null
+        }
+        if (sessionStartMs && selectedMs >= sessionStartMs) {
+            return Math.max(0, selectedMs - sessionStartMs - totalPausedDurationMs)
+        }
+        return null
+    })()
 
     const handleSubmit = async () => {
-        if (!selectedEndMs || isBeforeStart || isSubmitting) return
+        if (!selectedMs || isInvalidOrder || isSubmitting) return
         setIsSubmitting(true)
         try {
-            await onConfirm(selectedEndMs)
+            await onConfirm(selectedMs)
         } finally {
             setIsSubmitting(false)
         }
     }
+
+    const titleText =
+        mode === 'start' ? '▶️ 訓練を開始する（開始時刻の選択）' :
+        mode === 'editStart' ? '🕒 訓練開始時刻を修正' :
+        mode === 'edit' ? '🕒 訓練終了時刻を修正' :
+        '🏁 訓練を終了する（終了時刻の選択）'
+
+    const confirmBtnText =
+        isSubmitting ? '保存中...' :
+        mode === 'start' ? 'この時刻で訓練を開始する' :
+        mode === 'editStart' ? '開始時刻を更新する' :
+        mode === 'edit' ? '終了時刻を更新する' :
+        'この時刻で訓練を終了する'
+
+    const confirmBtnBg =
+        (!selectedMs || isInvalidOrder) ? '#475569' :
+        mode === 'start' ? '#10b981' :
+        (mode === 'edit' || mode === 'editStart') ? '#2563eb' :
+        '#ef4444'
 
     return createPortal(
         <div
@@ -137,11 +181,18 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                 onClick={e => e.stopPropagation()}
             >
                 <h3 style={{ margin: '0 0 0.35rem 0', fontSize: '1.1rem', fontWeight: 700, color: '#f8fafc' }}>
-                    {mode === 'edit' ? '🕒 訓練終了時刻を修正' : '🏁 訓練を終了する（終了時刻の選択）'}
+                    {titleText}
                 </h3>
                 <p style={{ margin: '0 0 1rem 0', fontSize: '0.8rem', color: '#94a3b8', lineHeight: 1.5 }}>
-                    {sessionTitle ? `対象: ${sessionTitle} ／ ` : ''}
-                    {sessionStartMs ? `開始時刻: ${formatDateTimeJP(sessionStartMs)}` : '開始時刻: 未記録'}
+                    {sessionTitle ? `対象: ${sessionTitle}` : ''}
+                    {!isStartMode && sessionStartMs ? ` ／ 開始時刻: ${formatDateTimeJP(sessionStartMs)}` : ''}
+                    {mode === 'editStart' && currentEndedAtMs ? ` ／ 終了時刻: ${formatDateTimeJP(currentEndedAtMs)}` : ''}
+                    {mode === 'start' && (
+                        <>
+                            <br />
+                            プレイヤーがセッションを選択できるようになり、タイマーが開始されます。
+                        </>
+                    )}
                     {mode === 'end' && (
                         <>
                             <br />
@@ -151,8 +202,8 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                 </p>
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1rem' }}>
-                    {/* 選択肢1: 現在時刻 */}
-                    {mode === 'end' && (
+                    {/* 選択肢1: 現在時刻（開始時・終了時） */}
+                    {(mode === 'start' || mode === 'end') && (
                         <label
                             style={{
                                 display: 'flex',
@@ -167,20 +218,22 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                         >
                             <input
                                 type="radio"
-                                name="endTimeChoice"
+                                name="sessionTimeChoice"
                                 checked={choice === 'now'}
                                 onChange={() => setChoice('now')}
                                 style={{ marginTop: '0.2rem' }}
                             />
                             <div style={{ fontSize: '0.85rem' }}>
-                                <div style={{ fontWeight: 600, color: '#f8fafc' }}>現在時刻を終了時刻として記録</div>
+                                <div style={{ fontWeight: 600, color: '#f8fafc' }}>
+                                    {mode === 'start' ? '現在時刻を開始時刻として開始' : '現在時刻を終了時刻として記録'}
+                                </div>
                                 <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>{formatDateTimeJP(nowMs)}</div>
                             </div>
                         </label>
                     )}
 
-                    {/* 選択肢2: 最終患者操作時刻 */}
-                    {lastActivityMs && (
+                    {/* 選択肢2: 初回/最終患者操作時刻 */}
+                    {activityRefMs && mode !== 'start' && (
                         <label
                             style={{
                                 display: 'flex',
@@ -188,21 +241,25 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                                 gap: '0.6rem',
                                 padding: '0.7rem 0.85rem',
                                 borderRadius: '8px',
-                                border: `1px solid ${choice === 'lastActivity' ? '#38bdf8' : '#334155'}`,
-                                backgroundColor: choice === 'lastActivity' ? 'rgba(56, 189, 248, 0.12)' : '#1e293b',
+                                border: `1px solid ${choice === 'activity' ? '#38bdf8' : '#334155'}`,
+                                backgroundColor: choice === 'activity' ? 'rgba(56, 189, 248, 0.12)' : '#1e293b',
                                 cursor: 'pointer',
                             }}
                         >
                             <input
                                 type="radio"
-                                name="endTimeChoice"
-                                checked={choice === 'lastActivity'}
-                                onChange={() => setChoice('lastActivity')}
+                                name="sessionTimeChoice"
+                                checked={choice === 'activity'}
+                                onChange={() => setChoice('activity')}
                                 style={{ marginTop: '0.2rem' }}
                             />
                             <div style={{ fontSize: '0.85rem' }}>
-                                <div style={{ fontWeight: 600, color: '#f8fafc' }}>最後の患者操作時刻を終了時刻として記録</div>
-                                <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>{formatDateTimeJP(lastActivityMs)}</div>
+                                <div style={{ fontWeight: 600, color: '#f8fafc' }}>
+                                    {isStartMode
+                                        ? '最初の患者操作時刻を開始時刻として記録'
+                                        : '最後の患者操作時刻を終了時刻として記録'}
+                                </div>
+                                <div style={{ fontSize: '0.76rem', color: '#94a3b8' }}>{formatDateTimeJP(activityRefMs)}</div>
                             </div>
                         </label>
                     )}
@@ -222,7 +279,7 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                     >
                         <input
                             type="radio"
-                            name="endTimeChoice"
+                            name="sessionTimeChoice"
                             checked={choice === 'custom'}
                             onChange={() => setChoice('custom')}
                             style={{ marginTop: '0.2rem' }}
@@ -251,7 +308,9 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                                 }}
                             />
                             <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '0.3rem' }}>
-                                訓練終了後にテスト操作をしてしまった場合など、実際の終了日時を直接指定できます。
+                                {isStartMode
+                                    ? '実際の訓練開始日時を直接指定できます（開始後もいつでも修正可能）。'
+                                    : '訓練終了後にテスト操作をしてしまった場合など、実際の終了日時を直接指定できます。'}
                             </div>
                         </div>
                     </label>
@@ -262,15 +321,17 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                     style={{
                         padding: '0.65rem 0.85rem',
                         borderRadius: '8px',
-                        backgroundColor: isBeforeStart ? 'rgba(239, 68, 68, 0.16)' : '#1e293b',
-                        border: `1px solid ${isBeforeStart ? '#ef4444' : '#334155'}`,
+                        backgroundColor: isInvalidOrder ? 'rgba(239, 68, 68, 0.16)' : '#1e293b',
+                        border: `1px solid ${isInvalidOrder ? '#ef4444' : '#334155'}`,
                         fontSize: '0.82rem',
                         marginBottom: '1.1rem',
                     }}
                 >
-                    {isBeforeStart ? (
+                    {isInvalidOrder ? (
                         <span style={{ color: '#fca5a5', fontWeight: 600 }}>
-                            ⚠️ 開始時刻（{formatDateTimeJP(sessionStartMs)}）より前の時刻は指定できません。
+                            {isStartMode
+                                ? `⚠️ 終了時刻（${formatDateTimeJP(currentEndedAtMs)}）より後の時刻は指定できません。`
+                                : `⚠️ 開始時刻（${formatDateTimeJP(sessionStartMs)}）より前の時刻は指定できません。`}
                         </span>
                     ) : previewDurationMs !== null ? (
                         <span style={{ color: '#cbd5e1' }}>
@@ -278,7 +339,7 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                         </span>
                     ) : (
                         <span style={{ color: '#94a3b8' }}>
-                            選択中の終了時刻: {selectedEndMs ? formatDateTimeJP(selectedEndMs) : '未指定'}
+                            選択中の{isStartMode ? '開始' : '終了'}時刻: {selectedMs ? formatDateTimeJP(selectedMs) : '未指定'}
                         </span>
                     )}
                 </div>
@@ -303,19 +364,19 @@ export const EndSessionModal: React.FC<EndSessionModalProps> = ({
                     <button
                         type="button"
                         onClick={handleSubmit}
-                        disabled={!selectedEndMs || isBeforeStart || isSubmitting}
+                        disabled={!selectedMs || isInvalidOrder || isSubmitting}
                         style={{
                             padding: '0.5rem 1.1rem',
                             borderRadius: '6px',
                             border: 'none',
-                            backgroundColor: (!selectedEndMs || isBeforeStart) ? '#475569' : mode === 'edit' ? '#2563eb' : '#ef4444',
+                            backgroundColor: confirmBtnBg,
                             color: '#ffffff',
                             fontSize: '0.84rem',
                             fontWeight: 700,
-                            cursor: (!selectedEndMs || isBeforeStart || isSubmitting) ? 'not-allowed' : 'pointer',
+                            cursor: (!selectedMs || isInvalidOrder || isSubmitting) ? 'not-allowed' : 'pointer',
                         }}
                     >
-                        {isSubmitting ? '保存中...' : mode === 'edit' ? 'この時刻に更新する' : 'この時刻で訓練を終了する'}
+                        {confirmBtnText}
                     </button>
                 </div>
             </div>

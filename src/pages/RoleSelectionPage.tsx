@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useRole, Role } from '../hooks/useRole'
 import { activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
 import { trackRoleSelection } from '../lib/analytics'
-import { TrainingSession } from '../types/patient'
+import { TrainingSession, AreaZone } from '../types/patient'
 import { generateInlineQrSvg } from '../lib/inlineQr'
 
 // 各ロールの定義
@@ -83,10 +83,53 @@ const ROLES = [
     },
 ]
 
+const AREA_ZONE_OPTIONS: Array<{
+    zone: AreaZone
+    label: string
+    sublabel: string
+    accent: string
+    bg: string
+    border: string
+}> = [
+    {
+        zone: '赤',
+        label: '赤エリア（ER・最優先治療群）',
+        sublabel: '通常救急（ER）直入・重症初療の担当',
+        accent: '#dc2626',
+        bg: '#fef2f2',
+        border: '#fca5a5',
+    },
+    {
+        zone: '黄',
+        label: '黄エリア（待機的治療群）',
+        sublabel: '中等症エリアの担当',
+        accent: '#d97706',
+        bg: '#fffbeb',
+        border: '#fcd34d',
+    },
+    {
+        zone: '緑',
+        label: '緑エリア（軽症群）',
+        sublabel: '軽症・歩行可能エリアの担当',
+        accent: '#059669',
+        bg: '#ecfdf5',
+        border: '#6ee7b7',
+    },
+    {
+        zone: 'フリー',
+        label: 'フリー（応援・複数エリア移動）',
+        sublabel: '特定エリアに固定されない応援スタッフ',
+        accent: '#475569',
+        bg: '#f8fafc',
+        border: '#cbd5e1',
+    },
+]
+
 const RoleSelectionPage: React.FC = () => {
     const navigate = useNavigate()
-    const { setRole } = useRole()
+    const { setRole, setAreaZone } = useRole()
     const [showShareModal, setShowShareModal] = useState(false)
+    const [showAreaModal, setShowAreaModal] = useState(false)
     const [copySuccess, setCopySuccess] = useState(false)
     const [hoveredRole, setHoveredRole] = useState<string | null>(null)
     const [sessionMeta, setSessionMeta] = useState<TrainingSession | null>(null)
@@ -98,11 +141,24 @@ const RoleSelectionPage: React.FC = () => {
     }, [])
 
     const handleSelectRole = (role: Role | '模擬患者', path: string) => {
+        if (role === '医師') {
+            setShowAreaModal(true)
+            return
+        }
         trackRoleSelection(role)
+        setAreaZone(null)
         if (role !== '模擬患者') {
             setRole(role as Role)
         }
         navigate(path)
+    }
+
+    const handleSelectAreaZone = (zone: AreaZone) => {
+        trackRoleSelection(`診療エリア(${zone})`)
+        setRole('医師')
+        setAreaZone(zone)
+        setShowAreaModal(false)
+        navigate('/training')
     }
 
     const sessionStatus = sessionMeta?.status || (sessionMeta?.isActive === false ? 'ended' : 'active')
@@ -267,6 +323,62 @@ const RoleSelectionPage: React.FC = () => {
                     </button>
                 </div>
             </div>
+
+            {/* 診療エリア担当：担当エリア選択モーダル（案A） */}
+            {showAreaModal && (
+                <div
+                    className="role-modal-overlay"
+                    onClick={() => setShowAreaModal(false)}
+                >
+                    <div
+                        className="role-modal"
+                        onClick={(e) => e.stopPropagation()}
+                        style={{ maxWidth: '440px', width: '100%' }}
+                    >
+                        <h3 className="role-modal__title">担当する診療エリアを選択</h3>
+                        <p className="role-modal__sub" style={{ marginBottom: '1rem' }}>
+                            訓練中に担当するエリアを選んでください（後から役割選択でいつでも変更できます）。
+                        </p>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem', marginBottom: '1.1rem' }}>
+                            {AREA_ZONE_OPTIONS.map((opt) => (
+                                <button
+                                    key={opt.zone}
+                                    type="button"
+                                    onClick={() => handleSelectAreaZone(opt.zone)}
+                                    style={{
+                                        width: '100%',
+                                        textAlign: 'left',
+                                        padding: '0.85rem 1rem',
+                                        borderRadius: '10px',
+                                        border: `2px solid ${opt.border}`,
+                                        backgroundColor: opt.bg,
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        justifyContent: 'space-between',
+                                        gap: '0.75rem',
+                                    }}
+                                >
+                                    <div>
+                                        <div style={{ fontWeight: 800, fontSize: '0.96rem', color: opt.accent }}>
+                                            {opt.label}
+                                        </div>
+                                        <div style={{ fontSize: '0.76rem', color: '#475569', marginTop: '0.15rem' }}>
+                                            {opt.sublabel}
+                                        </div>
+                                    </div>
+                                    <span style={{ fontWeight: 800, color: opt.accent, fontSize: '1.1rem', flexShrink: 0 }}>→</span>
+                                </button>
+                            ))}
+                        </div>
+                        <div className="role-modal__actions">
+                            <button className="button button--secondary" onClick={() => setShowAreaModal(false)}>
+                                戻る
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* QRコード共有モーダル */}
             {showShareModal && (

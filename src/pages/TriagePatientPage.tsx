@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { usePatient } from '../hooks/usePatient'
-import { activeSessionId, fetchTrainingSession } from '../lib/firestore'
+import { activeSessionId, fetchTrainingSession, updatePatientFlags } from '../lib/firestore'
 import LoadingScreen from '../components/LoadingScreen'
 import PatientPictogram from '../components/PatientPictogram'
 import VitalsCard from '../components/VitalsCard'
@@ -105,6 +105,24 @@ const TriagePatientPage: React.FC = () => {
         setSecondsRemaining(durationSec)
         setIsCompleted(false)
         localStorage.setItem(`${STORAGE_PREFIX}${patientId}`, String(now))
+
+        // 裏側でFirestoreへトリアージ開始時刻・実施履歴を自動保存（UI操作は増やさない）
+        const currentCompleted = patient?.completed_treatments || []
+        const updates: Record<string, unknown> = {}
+        if (!patient?.triage_time_ms) {
+            updates.triage_time_ms = now
+        }
+        if (!currentCompleted.includes('triage')) {
+            updates.completed_treatments = [...currentCompleted, 'triage']
+        }
+        if (patient?.status === '初期状態') {
+            updates.status = 'アセスメント完了'
+        }
+        if (Object.keys(updates).length > 0) {
+            updatePatientFlags(patientId, updates).catch((e) => {
+                console.error('[TriagePatientPage] Failed to record triage start:', e)
+            })
+        }
     }
 
     if (loading || !isSessionLoaded) return <LoadingScreen message="トリアージ患者データを取得中" subMessage="しばらくお待ちください..." />

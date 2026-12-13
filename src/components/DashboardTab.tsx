@@ -16,6 +16,8 @@ import { EndSessionModal, SessionTimeModalMode } from './EndSessionModal'
 import {
     getPatientFirstActionMs,
     getLastPatientActivityMs,
+    hasPriorClinicalActionBeforeDisposition,
+    formatAreaHistory,
     formatDateTimeJP,
     formatMsToMinSec,
     buildDebriefAnalytics,
@@ -667,11 +669,12 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         }
     }, [showSummary])
 
-    // 搬出所要時間の平均（ms：当該患者の初回アクション起点）
+    // 搬出所要時間の平均（ms：当該患者の初回アクション起点・搬出のみ記録の0秒症例は除外）
     const dispositionDurations = disposedPatients
         .map(p => {
+            if (!hasPriorClinicalActionBeforeDisposition(p)) return null
             const start = getPatientFirstActionMs(p)
-            if (start && p.disposition?.completed_at_ms && p.disposition.completed_at_ms >= start) {
+            if (start && p.disposition?.completed_at_ms && p.disposition.completed_at_ms > start) {
                 return Math.max(0, p.disposition.completed_at_ms - start)
             }
             return null
@@ -703,10 +706,13 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     // サマリー＆ガントチャート用：各患者の経過時間計算（当該患者の初回アクション起点）
     const summaryRows = patients.map((p, idx) => {
         const base = getPatientFirstActionMs(p)
+        const hasPriorClinical = hasPriorClinicalActionBeforeDisposition(p)
         const triageDelta      = base && p.triage_time_ms              ? Math.max(0, p.triage_time_ms              - base) : null
         const initialDelta     = base && p.initial_vs_time_ms          ? Math.max(0, p.initial_vs_time_ms          - base) : null
         const postDelta        = base && p.post_vs_time_ms             ? Math.max(0, p.post_vs_time_ms             - base) : null
-        const dispositionDelta = base && p.disposition?.completed_at_ms ? Math.max(0, p.disposition.completed_at_ms - base) : null
+        const dispositionDelta = hasPriorClinical && base && p.disposition?.completed_at_ms && p.disposition.completed_at_ms > base
+            ? Math.max(0, p.disposition.completed_at_ms - base)
+            : null
         const deteriorated = p.status === '悪化' || Boolean(p.disposition?.is_cpa_at_disposition)
         const reqList = p.required_treatments || []
         const doneList = p.completed_treatments || []
@@ -714,11 +720,16 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
         const vitalsCount = doneList.filter(id => id === 'vitals').length
         const hasFinalVs = Boolean(p.post_vs_time_ms || vitalsCount >= 2)
         const isMissedPreTransferVs = Boolean(p.disposition && p.triage_color !== '緑' && !hasFinalVs)
-        return { p, idx, triageDelta, initialDelta, postDelta, dispositionDelta, deteriorated, hasFinalVs, isMissedPreTransferVs, reqCount: reqList.length, doneReqCount }
+        return { p, idx, triageDelta, initialDelta, postDelta, dispositionDelta, hasPriorClinical, deteriorated, hasFinalVs, isMissedPreTransferVs, reqCount: reqList.length, doneReqCount }
     })
 
     // 振り返り・AI解析用詳細集計
-    const debriefAnalytics = buildDebriefAnalytics(patients, sessionStartMs)
+    const debriefAnalytics = buildDebriefAnalytics(
+        patients,
+        sessionStartMs,
+        isSessionEnded ? effectiveEndMs : null,
+        controllerNotes
+    )
 
     const pct = (n: number) => totalCount > 0 ? Math.round((n / totalCount) * 100) : 0
 
@@ -1413,13 +1424,30 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                             </div>
                         </div>
 
+                        {/* 記録の読み方注記（記録なし≠未実施） */}
+                        <div style={{
+                            marginBottom: '1rem',
+                            padding: '0.6rem 0.85rem',
+                            borderRadius: '8px',
+                            backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                            border: '1px solid rgba(56, 189, 248, 0.3)',
+                            fontSize: '0.76rem',
+                            color: '#bae6fd',
+                            lineHeight: 1.5,
+                        }}>
+                            ℹ️ <strong>ログの見方:</strong> 「記録なし」はアプリ未入力を意味し、<strong>現場で実施していないことの断定ではありません</strong>（アプリ外実施・スキャン省略・トリアージ立ち上げ前のER直接受入を含みます）。
+                            <div style={{ marginTop: '0.25rem', color: '#94a3b8' }}>
+                                記録カバー率: 搬入エリア <strong style={{ color: '#e2e8f0' }}>{debriefAnalytics.dataQuality.areaRecordedRatePct}%</strong> ／ 初期V/S <strong style={{ color: '#e2e8f0' }}>{debriefAnalytics.dataQuality.initialVsRecordedRatePct}%</strong> ／ 搬出 <strong style={{ color: '#e2e8f0' }}>{debriefAnalytics.dataQuality.disposedRatePct}%</strong>（ER直接受入推定: {debriefAnalytics.dataQuality.directErSuspectedCount}名）
+                            </div>
+                        </div>
+
                         {/* 概況バー */}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '0.5rem', marginBottom: '1.25rem' }}>
                             {[
-                                { label: 'トリアージ完了', v: triageCount, color: '#a78bfa' },
-                                { label: '初期V/S済', v: initialVsCount, color: '#60a5fa' },
-                                { label: '処置完了', v: postVsCount, color: '#34d399' },
-                                { label: '搬出完了(転帰)', v: disposedCount, color: '#38bdf8' },
+                                { label: 'T開始記録', v: triageCount, color: '#a78bfa' },
+                                { label: '初期V/S記録', v: initialVsCount, color: '#60a5fa' },
+                                { label: '処置記録揃い', v: postVsCount, color: '#34d399' },
+                                { label: '搬出記録(転帰)', v: disposedCount, color: '#38bdf8' },
                                 { label: '急変・悪化', v: deterioratedCount, color: '#f87171' },
                             ].map(({ label, v, color }) => (
                                 <div key={label} style={{ textAlign: 'center', padding: '0.75rem', background: '#1e293b', borderRadius: '8px', border: `1px solid ${color}44` }}>
@@ -1432,32 +1460,40 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                         {/* 工程別ボトルネック ＆ トリアージ精度クイック集計 */}
                         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '0.75rem', marginBottom: '1.25rem' }}>
                             <div style={{ padding: '0.85rem 1rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.8rem' }}>
-                                <div style={{ fontWeight: 'bold', color: '#93c5fd', marginBottom: '0.45rem' }}>⏱ 工程別 平均所要時間（初回アクション起点）</div>
+                                <div style={{ fontWeight: 'bold', color: '#93c5fd', marginBottom: '0.45rem' }}>⏱ 工程別 平均所要時間（初回操作起点）</div>
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '0.25rem 0.5rem', color: '#cbd5e1' }}>
-                                    <span>初回アクション → トリアージ</span>
-                                    <strong style={{ color: '#c4b5fd' }}>{formatMsToMinSec(debriefAnalytics.receptionToTriage.avgMs)}</strong>
-                                    <span>トリアージ → 初期V/S</span>
-                                    <strong style={{ color: '#93c5fd' }}>{formatMsToMinSec(debriefAnalytics.triageToInitialVs.avgMs)}</strong>
-                                    <span>初回アクション → 必須処置完了</span>
-                                    <strong style={{ color: '#6ee7b7' }}>{formatMsToMinSec(debriefAnalytics.receptionToPostVs.avgMs)}</strong>
-                                    <span>初回アクション → 搬出完了</span>
-                                    <strong style={{ color: '#7dd3fc' }}>{formatMsToMinSec(debriefAnalytics.receptionToDisposition.avgMs)}</strong>
+                                    <span>初回操作 → トリアージ</span>
+                                    <strong style={{ color: '#c4b5fd' }}>{formatMsToMinSec(debriefAnalytics.receptionToTriage.avgMs)} (n={debriefAnalytics.receptionToTriage.count})</strong>
+                                    <span>トリアージ → 初期V/S (T経由のみ)</span>
+                                    <strong style={{ color: '#93c5fd' }}>{formatMsToMinSec(debriefAnalytics.triageToInitialVs.avgMs)} (n={debriefAnalytics.triageToInitialVs.count})</strong>
+                                    <span>初回操作 → 必須処置揃い</span>
+                                    <strong style={{ color: '#6ee7b7' }}>{formatMsToMinSec(debriefAnalytics.receptionToPostVs.avgMs)} (n={debriefAnalytics.receptionToPostVs.count})</strong>
+                                    <span>初回操作 → 搬出完了</span>
+                                    <strong style={{ color: '#7dd3fc' }}>
+                                        {formatMsToMinSec(debriefAnalytics.receptionToDisposition.avgMs)} (n={debriefAnalytics.receptionToDisposition.count}
+                                        {debriefAnalytics.dispositionWithoutPriorActionCount > 0 ? `/除外${debriefAnalytics.dispositionWithoutPriorActionCount}` : ''})
+                                    </strong>
                                 </div>
                             </div>
                             <div style={{ padding: '0.85rem 1rem', background: '#1e293b', borderRadius: '8px', border: '1px solid #334155', fontSize: '0.8rem' }}>
-                                <div style={{ fontWeight: 'bold', color: '#fcd34d', marginBottom: '0.45rem' }}>🏷️ トリアージ精度・未完了処置</div>
+                                <div style={{ fontWeight: 'bold', color: '#fcd34d', marginBottom: '0.45rem' }}>🏷️ 搬入エリア比較・記録なし必須処置</div>
                                 <div style={{ color: '#cbd5e1', lineHeight: '1.55' }}>
-                                    <div>
-                                        一致: <strong style={{ color: '#34d399' }}>{debriefAnalytics.triageMatchCount}</strong> ／
-                                        オーバー: <strong style={{ color: '#fbbf24' }}>{debriefAnalytics.overTriageList.length}</strong> ／
-                                        アンダー: <strong style={{ color: debriefAnalytics.underTriageList.length > 0 ? '#f87171' : '#94a3b8' }}>{debriefAnalytics.underTriageList.length}</strong>
-                                    </div>
+                                    {debriefAnalytics.triageEvaluatedCount > 0 ? (
+                                        <div>
+                                            一致: <strong style={{ color: '#34d399' }}>{debriefAnalytics.triageMatchCount}</strong> ／
+                                            オーバー: <strong style={{ color: '#fbbf24' }}>{debriefAnalytics.overTriageList.length}</strong> ／
+                                            アンダー: <strong style={{ color: debriefAnalytics.underTriageList.length > 0 ? '#f87171' : '#94a3b8' }}>{debriefAnalytics.underTriageList.length}</strong>
+                                            <span style={{ fontSize: '0.72rem', color: '#94a3b8', marginLeft: '0.35rem' }}>(記録なし:{debriefAnalytics.unmeasuredTriageCount})</span>
+                                        </div>
+                                    ) : (
+                                        <div style={{ color: '#94a3b8' }}>エリア比較: 評価対象なし（記録なし {debriefAnalytics.unmeasuredTriageCount}名）</div>
+                                    )}
                                     <div style={{ marginTop: '0.3rem', fontSize: '0.75rem', color: '#94a3b8' }}>
-                                        未着手: {debriefAnalytics.untouchedCount}名 ／ 未搬出: {debriefAnalytics.undisposedCount}名
+                                        アプリ記録なし: {debriefAnalytics.untouchedCount}名 ／ 搬出記録なし: {debriefAnalytics.undisposedCount}名
                                     </div>
                                     {debriefAnalytics.missedTreatmentRanking.length > 0 && (
                                         <div style={{ marginTop: '0.35rem', fontSize: '0.75rem', color: '#fca5a5' }}>
-                                            未完了上位: {debriefAnalytics.missedTreatmentRanking.slice(0, 3).map(t => `${t.treatmentName}(${t.missedCount})`).join(' / ')}
+                                            記録なし上位: {debriefAnalytics.missedTreatmentRanking.slice(0, 3).map(t => `${t.treatmentName}(${t.missedCount})`).join(' / ')}
                                         </div>
                                     )}
                                 </div>
@@ -1483,21 +1519,21 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                 >
                                     <div style={{ fontWeight: 'bold', color: missedAndCpaList.length > 0 ? '#f87171' : '#38bdf8', marginBottom: '0.4rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
                                         <span>🔍</span>
-                                        <span>デブリーフィング重要検証: 搬出前（退室時）バイタル再検状況</span>
+                                        <span>デブリーフィング重要検証: 搬出前（退室時）バイタル再検記録</span>
                                     </div>
                                     <div style={{ color: '#cbd5e1', lineHeight: '1.5' }}>
-                                        中等症・重症（赤・黄）搬出患者 {disposedNonGreen.length} 名中、搬出前バイタルを再検したのは{' '}
+                                        中等症・重症（赤・黄）搬出記録あり {disposedNonGreen.length} 名中、搬出前V/Sの記録ありは{' '}
                                         <strong style={{ color: '#34d399' }}>{disposedNonGreen.length - missedVsList.length} 名</strong>、
-                                        未再検のまま搬出したのは{' '}
+                                        再検記録なし（要確認）は{' '}
                                         <strong style={{ color: missedVsList.length > 0 ? '#f59e0b' : '#34d399' }}>{missedVsList.length} 名</strong> です。
                                     </div>
                                     {missedAndCpaList.length > 0 && (
                                         <div style={{ marginTop: '0.5rem', padding: '0.4rem 0.6rem', backgroundColor: 'rgba(239, 68, 68, 0.2)', borderRadius: '4px', color: '#fca5a5' }}>
-                                            ⚠️ <strong>防ぎ得た災害死（PDD）検証:</strong>{' '}
-                                            以下の患者は<strong>「退室前バイタルを再検しないまま搬出され、到着時にCPA/悪化」</strong>と判定されました：{' '}
+                                            ⚠️ <strong>防ぎ得た災害死（PDD）確認ポイント:</strong>{' '}
+                                            以下の患者は<strong>「退室前バイタルの再検記録がなく、到着時にCPA/悪化」</strong>と記録されています：{' '}
                                             {missedAndCpaList.map(r => r.p.name || `ID:${r.p.id}`).join('、 ')}
                                             <div style={{ fontSize: '0.74rem', marginTop: '0.2rem', color: '#f87171' }}>
-                                                ※初療室を出る直前にバイタルを再検していれば、急変に気付き蘇生や処置の追加が行えた可能性があります。
+                                                ※アプリ外で再検していたかも含め、退室前の状態確認フローを振り返る材料にしてください。
                                             </div>
                                         </div>
                                     )}
@@ -1506,22 +1542,23 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                         })()}
 
                         {/* 患者別詳細テーブル */}
-                        <h3 style={{ fontSize: '0.9rem', fontWeight: 'bold', marginBottom: '0.5rem', color: '#e2e8f0' }}>患者別パフォーマンス（初回アクションからの経過時間）</h3>
+                        <h3 style={{ fontSize: '0.9rem', fontWeight: 'bold', marginBottom: '0.5rem', color: '#e2e8f0' }}>患者別パフォーマンス（初回操作からの経過時間）</h3>
                         <div style={{ overflowX: 'auto', maxHeight: '340px' }}>
                             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.82rem', color: '#e2e8f0' }}>
                                 <thead style={{ background: '#1e293b', borderBottom: '1px solid #334155' }}>
                                     <tr>
                                         <th style={{ padding: '0.5rem 0.6rem', textAlign: 'left', color: '#94a3b8' }}>患者名</th>
+                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#fbbf24' }}>搬入エリア</th>
                                         <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#c4b5fd' }}>T開始</th>
                                         <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#93c5fd' }}>初期V/S</th>
-                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#6ee7b7' }}>処置完了</th>
-                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#fcd34d' }}>最終V/S再検</th>
-                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#38bdf8' }}>搬出完了</th>
+                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#6ee7b7' }}>処置揃い</th>
+                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#fcd34d' }}>搬出前V/S</th>
+                                        <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#38bdf8' }}>搬出記録</th>
                                         <th style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#fca5a5' }}>状態</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {summaryRows.map(({ p, triageDelta, initialDelta, postDelta, dispositionDelta, deteriorated, hasFinalVs, isMissedPreTransferVs }) => (
+                                    {summaryRows.map(({ p, triageDelta, initialDelta, postDelta, dispositionDelta, hasPriorClinical, deteriorated, hasFinalVs, isMissedPreTransferVs }) => (
                                         <tr key={p.id} style={{ borderBottom: '1px solid #1e293b', background: deteriorated ? 'rgba(239, 68, 68, 0.12)' : 'transparent' }}>
                                             <td style={{ padding: '0.5rem 0.6rem', fontWeight: '500' }}>
                                                 {deteriorated && <span style={{ color: '#f87171', marginRight: '4px' }}>⚠</span>}
@@ -1531,6 +1568,9 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                                     background: p.triage_color === '赤' ? '#dc2626' : p.triage_color === '黄' ? '#f59e0b' : p.triage_color === '緑' ? '#059669' : '#334155',
                                                     color: 'white'
                                                 }}>{p.triage_color}</span>
+                                            </td>
+                                            <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center', fontSize: '0.76rem', color: '#cbd5e1' }}>
+                                                {formatAreaHistory(p)}
                                             </td>
                                             <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center', color: '#c4b5fd' }}>
                                                 {triageDelta !== null ? msToMinSec(triageDelta) : '—'}
@@ -1543,9 +1583,9 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                             </td>
                                             <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center' }}>
                                                 {hasFinalVs ? (
-                                                    <span style={{ color: '#34d399', fontWeight: 'bold' }}>測定済</span>
+                                                    <span style={{ color: '#34d399', fontWeight: 'bold' }}>記録あり</span>
                                                 ) : isMissedPreTransferVs ? (
-                                                    <span style={{ color: '#f87171', fontWeight: 'bold', fontSize: '0.75rem' }}>未再検</span>
+                                                    <span style={{ color: '#f59e0b', fontWeight: 'bold', fontSize: '0.75rem' }}>再検記録なし</span>
                                                 ) : (
                                                     <span style={{ color: '#64748b' }}>—</span>
                                                 )}
@@ -1554,10 +1594,10 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                                                 {p.disposition ? (
                                                     <span>
                                                         {p.disposition.destination_label}
-                                                        {dispositionDelta !== null && ` (${msToMinSec(dispositionDelta)})`}
+                                                        {dispositionDelta !== null ? ` (${msToMinSec(dispositionDelta)})` : (!hasPriorClinical ? ' (先行記録なし)' : '')}
                                                     </span>
                                                 ) : (
-                                                    '未搬出'
+                                                    '搬出記録なし'
                                                 )}
                                             </td>
                                             <td style={{ padding: '0.5rem 0.6rem', textAlign: 'center' }}>

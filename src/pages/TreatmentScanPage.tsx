@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { subscribeToPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
+import { subscribeToPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession, recordPatientAreaVisit } from '../lib/firestore'
 import { Patient } from '../types/patient'
 import { parseQRCode, ParsedQRCode } from '../types/qr'
 import { getMedicalItemById } from '../data/items'
@@ -177,7 +177,7 @@ interface ResolvedProcedure {
 const TreatmentScanPage: React.FC = () => {
     const { patientId } = useParams<{ patientId: string }>()
     const navigate = useNavigate()
-    const { role } = useRole()
+    const { role, areaZone } = useRole()
     const [activeTab, setActiveTab] = useState<'qr' | 'list'>('qr')
     const [manualTreatmentId, setManualTreatmentId] = useState('')
     const [error, setError] = useState<string | null>(null)
@@ -503,6 +503,7 @@ const TreatmentScanPage: React.FC = () => {
                 const updates: Partial<Patient> = { completed_treatments: newCompleted }
                 if (treatId === 'triage' && !patient?.triage_time_ms) updates.triage_time_ms = now
                 if (treatId === 'vitals' && !patient?.initial_vs_time_ms) updates.initial_vs_time_ms = now
+                if (patient?.status === '初期状態') updates.status = 'アセスメント完了'
                 await updatePatientFlags(pid, updates)
                 latest = patient ? { ...patient, ...updates } : null
             } else {
@@ -519,6 +520,13 @@ const TreatmentScanPage: React.FC = () => {
                     applied_treatment_id: treatId,
                     active_treatments: [...existingActives, newAction],
                 } : null
+            }
+
+            // 診療エリア担当のエリア自動記録（QRスキャン画面を通らない直接遷移等のフォールバック）
+            if (role !== 'トリアージ担当' && areaZone && areaZone !== 'フリー') {
+                recordPatientAreaVisit(pid, areaZone).catch((e) => {
+                    console.error('[TreatmentScanPage] Failed to record patient area visit:', e)
+                })
             }
 
             // 処置完了/タイマー開始後、遷移演出900ms中の裏カメラ再起動を防いでから患者詳細画面へ遷移

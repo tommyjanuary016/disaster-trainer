@@ -466,11 +466,11 @@ export function exportMasterCSV(patients: Patient[]): string {
 // ------------------------------------------------------------------
 export function exportCSV(patients: Patient[]): string {
     const headers = [
-        '管理番号', '患者氏名', '年齢', '性別', '想定トリアージ', '現場トリアージ', '診断名', '最終ステータス',
-        '診療開始時刻(病着)', 'トリアージ完了時刻', '初期V/S測定時刻', '処置・安定化完了時刻',
-        'キー手技到達時間(病着から)', 'トリアージ所要時間', '初期評価所要時間',
-        '状態改善・安定化達成', '急変・悪化の有無', 'トリアージ判定', '実施完了した手技・処置',
-        '搬出先(転帰)', '搬出完了時刻', '総滞留・搬出所要時間', '搬出時CPA状態', '搬出前バイタル再検', '搬出登録者'
+        '管理番号', '患者氏名', '年齢', '性別', '想定トリアージ', '搬入エリア(履歴)', '経路', '診断名', '最終ステータス',
+        'アプリ初回操作時刻', 'トリアージ開始時刻', '初期V/S記録時刻', '処置・安定化記録時刻',
+        'キー手技到達時間(初回操作から)', 'トリアージ所要時間(初回操作から)', 'トリアージ→初期V/S(T経由のみ)',
+        '必須処置記録状況(※記録なし≠未実施)', '急変・悪化の有無', 'エリア比較判定', 'アプリ記録済の手技・処置',
+        '搬出先(転帰)', '搬出記録時刻', '総滞留・搬出所要時間', '搬出時CPA状態', '搬出前バイタル再検記録', '搬出登録者'
     ]
 
     const formatTime = (ms?: number | null) => {
@@ -493,8 +493,24 @@ export function exportCSV(patients: Patient[]): string {
         const doneList = p.completed_treatments || []
         const isImprovementAchieved = p.stabilization_completed || (reqList.length > 0 && reqList.every(rt => doneList.includes(rt.treatment_id)))
 
+        const areaHistoryStr = p.area_history && p.area_history.length > 0
+            ? p.area_history.map(h => h.area).join('→')
+            : (p.scene_triage_color || '記録なし')
+
+        const hasPriorClinical = Boolean(
+            p.triage_time_ms || p.initial_vs_time_ms || p.post_vs_time_ms ||
+            p.timer_started_at || p.blood_transfusion_requested_at ||
+            doneList.length > 0 || (p.active_treatments && p.active_treatments.length > 0) ||
+            (p.area_history && p.area_history.length > 0)
+        )
+        const entryRouteStr = (p.triage_time_ms || doneList.includes('triage'))
+            ? 'トリアージ経由'
+            : hasPriorClinical
+                ? ((p.area_history?.[0]?.area || p.scene_triage_color) === '赤' ? 'ER直接(赤)' : 'T未経由(ER直接等)')
+                : (p.disposition ? '搬出のみ記録' : '記録なし')
+
         const triageDiff = () => {
-            if (!p.scene_triage_color) return '未測定'
+            if (!p.scene_triage_color) return '記録なし'
             if (p.scene_triage_color === p.triage_color) return '一致'
             const severity: Record<string, number> = { '赤': 4, '黄': 3, '緑': 2, '黒': 1 }
             const sceneSev = severity[p.scene_triage_color] || 0
@@ -508,7 +524,7 @@ export function exportCSV(patients: Patient[]): string {
         const completedNames = doneList.map(id => {
             const matchedReq = reqList.find(r => r.treatment_id === id)
             return matchedReq ? matchedReq.treatment_name : id
-        }).join(' / ') || 'なし'
+        }).join(' / ') || '記録なし'
 
         const firstActionCandidates = [
             p.triage_time_ms,
@@ -517,9 +533,16 @@ export function exportCSV(patients: Patient[]): string {
             p.timer_started_at ?? undefined,
             p.blood_transfusion_requested_at ?? undefined,
             p.disposition?.completed_at_ms,
+            ...(p.area_history?.map(ah => ah.recorded_at_ms) || []),
             ...(p.active_treatments?.map(at => at.started_at) || []),
         ].filter((v): v is number => typeof v === 'number' && v > 0)
         const firstActionMs = firstActionCandidates.length > 0 ? Math.min(...firstActionCandidates) : null
+
+        const dispDurationStr = p.disposition?.completed_at_ms
+            ? (!hasPriorClinical || !firstActionMs || p.disposition.completed_at_ms <= firstActionMs
+                ? '先行記録なし'
+                : formatDurationMs(firstActionMs, p.disposition.completed_at_ms))
+            : '—'
 
         const row = [
             p.id,
@@ -527,7 +550,8 @@ export function exportCSV(patients: Patient[]): string {
             p.age,
             p.gender === 'M' ? '男性' : '女性',
             p.triage_color,
-            p.scene_triage_color || '未測定',
+            areaHistoryStr,
+            entryRouteStr,
             p.diagnosis || '',
             p.status,
             formatTime(firstActionMs),
@@ -536,28 +560,28 @@ export function exportCSV(patients: Patient[]): string {
             formatTime(p.post_vs_time_ms),
             // キー手技到達時間 (初回アクションから処置完了まで)
             formatDurationMs(firstActionMs, p.post_vs_time_ms),
-            // トリアージ所要時間 (初回アクションからトリアージ完了まで)
+            // トリアージ所要時間 (初回アクションからトリアージ開始まで)
             formatDurationMs(firstActionMs, p.triage_time_ms),
-            // 初期評価所要時間 (トリアージまたは初回アクションから初期V/Sまで)
-            formatDurationMs(p.triage_time_ms || firstActionMs, p.initial_vs_time_ms),
-            // 状態改善・安定化達成
-            isImprovementAchieved ? '達成(安定化)' : (reqList.length === 0 ? '経過観察' : '未完了'),
+            // トリアージ→初期評価所要時間 (トリアージ経由患者のみ)
+            formatDurationMs(p.triage_time_ms, p.initial_vs_time_ms),
+            // 必須処置記録状況
+            isImprovementAchieved ? '記録揃い(安定化)' : (reqList.length === 0 ? '経過観察' : '一部記録なし'),
             // 急変・悪化の有無
             p.status === '急変' ? '🚨 急変発生' : p.status === '悪化' ? '⚠️ 悪化発生' : 'なし',
-            // トリアージ判定
+            // エリア比較判定
             triageDiff(),
-            // 実施完了処置
+            // アプリ記録済処置
             completedNames,
             // 搬出先(転帰)
-            p.disposition?.destination_label || '未搬出',
-            // 搬出完了時刻
+            p.disposition?.destination_label || '搬出記録なし',
+            // 搬出記録時刻
             formatTime(p.disposition?.completed_at_ms),
-            // 総滞留・搬出所要時間 (初回アクション〜搬出完了)
-            formatDurationMs(firstActionMs, p.disposition?.completed_at_ms),
+            // 総滞留・搬出所要時間 (先行記録なしは除外)
+            dispDurationStr,
             // 搬出時CPA状態
             p.disposition?.is_cpa_at_disposition ? '🚨 CPA到達' : (p.disposition ? '生存' : '—'),
-            // 搬出前バイタル再検
-            Boolean(p.post_vs_time_ms || doneList.filter(id => id === 'vitals').length >= 2) ? '再検済' : (p.disposition && p.triage_color !== '緑' ? '⚠️ 未再検' : '—'),
+            // 搬出前バイタル再検記録
+            Boolean(p.post_vs_time_ms || doneList.filter(id => id === 'vitals').length >= 2) ? '記録あり' : (p.disposition && p.triage_color !== '緑' ? '再検記録なし' : '—'),
             // 搬出登録者
             p.disposition?.disposition_by === 'actor' ? '模擬患者本人' : (p.disposition ? '医療スタッフ' : '—')
         ]

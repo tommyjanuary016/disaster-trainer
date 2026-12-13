@@ -1,7 +1,15 @@
 // 患者データのTypeScript型定義
 
 export type TriageColor = '赤' | '黄' | '緑' | '黒'
+export type TreatmentAreaColor = '赤' | '黄' | '緑'
+export type AreaZone = TreatmentAreaColor | 'フリー'
 export type PatientStatus = '初期状態' | 'アセスメント完了' | '処置中' | '安定化済' | '処置完了' | '悪化' | '急変'
+
+// 診療エリア担当スタッフによる対応（搬入・移動）履歴
+export interface AreaHistoryEntry {
+    area: TreatmentAreaColor
+    recorded_at_ms: number
+}
 
 export interface PatientFindings {
     head_and_neck: string
@@ -113,6 +121,9 @@ export interface Patient {
 
     // 搬出・転帰（Disposition / 終了ポイント）
     disposition?: PatientDisposition
+
+    // 診療エリア担当の役割選択から自動記録された搬入・移動履歴
+    area_history?: AreaHistoryEntry[]
 }
 
 // 搬出先（行き先）の定義

@@ -15,8 +15,8 @@ import {
     where,
 } from 'firebase/firestore'
 import { db, USE_MOCK } from './firebase'
-import { Patient, TrainingSession, PatientDisposition, ActiveTreatment } from '../types/patient'
-export type { Patient, TrainingSession, PatientDisposition, ActiveTreatment } from '../types/patient'
+import { Patient, TrainingSession, PatientDisposition, ActiveTreatment, AreaZone, AreaHistoryEntry } from '../types/patient'
+export type { Patient, TrainingSession, PatientDisposition, ActiveTreatment, AreaZone, AreaHistoryEntry } from '../types/patient'
 import { mockPatients } from '../data/mockData'
 import { getIsExperienceMode } from '../hooks/useExperienceMode'
 
@@ -757,6 +757,69 @@ export async function updatePatientDisposition(
     disposition: PatientDisposition
 ): Promise<void> {
     await updatePatientFlags(patientId, { disposition })
+}
+
+// ------------------------------------------------------------------
+// 診療エリア担当の役割選択から搬入・移動エリアを裏側で自動記録する
+// ※ 'フリー' または未設定の場合は記録・上書きしない
+// ※ 初回のエリアは scene_triage_color（初期振り分け相当）として保持し、
+//    別エリアのスタッフが後続対応した場合は area_history に移動履歴を追記する
+// ------------------------------------------------------------------
+export async function recordPatientAreaVisit(
+    patientId: number,
+    areaZone?: AreaZone | null
+): Promise<void> {
+    if (areaZone !== '赤' && areaZone !== '黄' && areaZone !== '緑') return
+    const now = Date.now()
+
+    const computeUpdates = (current: Patient): Partial<Patient> | null => {
+        const updates: Partial<Patient> = {}
+        if (!current.scene_triage_color) {
+            updates.scene_triage_color = areaZone
+        }
+        const history: AreaHistoryEntry[] = Array.isArray(current.area_history) ? [...current.area_history] : []
+        const lastArea = history.length > 0 ? history[history.length - 1].area : null
+        if (lastArea !== areaZone) {
+            history.push({ area: areaZone, recorded_at_ms: now })
+            updates.area_history = history
+        }
+        return Object.keys(updates).length > 0 ? updates : null
+    }
+
+    if (getIsExperienceMode()) {
+        const patient = getOrInitExperiencePatient(patientId)
+        if (patient) {
+            const updates = computeUpdates(patient)
+            if (updates) {
+                Object.assign(patient, updates)
+                notifyExperienceListeners(patientId)
+            }
+        }
+        return
+    }
+
+    if (USE_MOCK || !db) {
+        const patient = mockStore.get(patientId)
+        if (patient) {
+            const updates = computeUpdates(patient)
+            if (updates) {
+                Object.assign(patient, updates)
+                notifyMockListeners(patientId)
+            }
+        }
+        return
+    }
+
+    const docRef = doc(db, 'patients', String(patientId))
+    await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(docRef)
+        if (!snap.exists()) return
+        const data = snap.data() as Patient
+        const updates = computeUpdates(data)
+        if (updates) {
+            transaction.update(docRef, updates as Record<string, unknown>)
+        }
+    })
 }
 // ------------------------------------------------------------------
 // 処置・診察タイマーを開始する（診療エリアでは複数人同時アクション可）

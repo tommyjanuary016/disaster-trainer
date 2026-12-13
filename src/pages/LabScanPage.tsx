@@ -193,16 +193,34 @@ const LabScanPage: React.FC = () => {
 
         setIsSubmitting(true)
         try {
-            // 検査結果をプレイヤーに解放（tests_completedフラグを更新）
-            await updatePatientFlags(patient.id, { tests_completed: true })
-
             if (exam.minutes > 0) {
+                // 検査結果をプレイヤーに解放（tests_completedフラグを更新）
+                await updatePatientFlags(patient.id, { tests_completed: true })
                 // ロックあり検査
                 await startTreatmentTimer(patient.id, exam.id, exam.minutes)
                 soundEngine.playScanSuccess()
                 setStatusBanner(`✅ No.${getPatientDisplayId(patient)} ${patient.name} 様の「${exam.name}」タイマー（${exam.minutes}分）を開始しました`)
             } else {
-                // ロックなし検査（血液検査、血液ガス分析）
+                // ロックなし検査（血液検査、血液ガス分析）：completed_treatments へも確実に記録
+                const currentCompleted = patient.completed_treatments || []
+                const nextCompleted = currentCompleted.includes(exam.id)
+                    ? currentCompleted
+                    : [...currentCompleted, exam.id]
+                const updates: Partial<Patient> = {
+                    tests_completed: true,
+                    completed_treatments: nextCompleted,
+                }
+                if (patient.status === '初期状態') {
+                    updates.status = 'アセスメント完了'
+                }
+                // 必須処置がすべて完了したか判定
+                const reqs = patient.required_treatments || []
+                if (reqs.length > 0 && reqs.every(rt => nextCompleted.includes(rt.treatment_id))) {
+                    updates.stabilization_completed = true
+                    if (!patient.post_vs_time_ms) updates.post_vs_time_ms = Date.now()
+                    updates.status = '処置完了'
+                }
+                await updatePatientFlags(patient.id, updates)
                 soundEngine.playScanSuccess()
                 setStatusBanner(`✅ No.${getPatientDisplayId(patient)} ${patient.name} 様の「${exam.name}」結果を送信しました（タイマーなし）`)
             }

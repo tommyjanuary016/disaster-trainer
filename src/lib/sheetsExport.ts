@@ -1,5 +1,13 @@
 import { Patient } from '../types/patient'
-import { evaluateTriageMatch, formatTimeHMS, formatMsToMinSec, getPatientFirstActionMs } from './debriefExport'
+import {
+    evaluateTriageMatch,
+    formatAreaHistory,
+    getPatientEntryRouteLabel,
+    hasPriorClinicalActionBeforeDisposition,
+    formatTimeHMS,
+    formatMsToMinSec,
+    getPatientFirstActionMs,
+} from './debriefExport'
 
 export interface SheetsExportMeta {
     sessionId?: string | null
@@ -19,6 +27,7 @@ export async function exportToGoogleSheets(
             sessionTitle: meta?.sessionTitle || '',
             patients: patients.map(p => {
                 const base = getPatientFirstActionMs(p)
+                const hasPriorClinical = hasPriorClinicalActionBeforeDisposition(p)
                 const doneList = p.completed_treatments || []
                 const hasFinalVs = Boolean(p.post_vs_time_ms || doneList.filter(id => id === 'vitals').length >= 2)
                 return {
@@ -31,20 +40,28 @@ export async function exportToGoogleSheets(
                     appliedTreatment: p.applied_treatment_id || '',
                     completedTreatments: doneList.join(', '),
                     // 振り返り・KPI分析用拡張フィールド
-                    sceneTriageColor: p.scene_triage_color || '未測定',
+                    sceneTriageColor: p.scene_triage_color || '記録なし',
+                    areaHistory: formatAreaHistory(p),
+                    entryRoute: getPatientEntryRouteLabel(p),
                     triageMatch: evaluateTriageMatch(p),
                     receptionTime: formatTimeHMS(base),
                     triageTime: formatTimeHMS(p.triage_time_ms),
                     initialVsTime: formatTimeHMS(p.initial_vs_time_ms),
                     postVsTime: formatTimeHMS(p.post_vs_time_ms),
                     triageDuration: base && p.triage_time_ms ? formatMsToMinSec(p.triage_time_ms - base) : '—',
-                    initialVsDuration: base && p.initial_vs_time_ms ? formatMsToMinSec(p.initial_vs_time_ms - base) : '—',
+                    initialVsDuration: p.triage_time_ms && p.initial_vs_time_ms && p.initial_vs_time_ms >= p.triage_time_ms
+                        ? formatMsToMinSec(p.initial_vs_time_ms - p.triage_time_ms)
+                        : '—',
                     postVsDuration: base && p.post_vs_time_ms ? formatMsToMinSec(p.post_vs_time_ms - base) : '—',
-                    dispositionLabel: p.disposition?.destination_label || '未搬出',
+                    dispositionLabel: p.disposition?.destination_label || '搬出記録なし',
                     dispositionTime: formatTimeHMS(p.disposition?.completed_at_ms),
-                    dispositionDuration: base && p.disposition?.completed_at_ms ? formatMsToMinSec(p.disposition.completed_at_ms - base) : '—',
+                    dispositionDuration: p.disposition?.completed_at_ms
+                        ? (!hasPriorClinical || !base || p.disposition.completed_at_ms <= base
+                            ? '先行記録なし'
+                            : formatMsToMinSec(p.disposition.completed_at_ms - base))
+                        : '—',
                     isCpaAtDisposition: Boolean(p.disposition?.is_cpa_at_disposition),
-                    preTransferVsChecked: hasFinalVs ? '再検済' : (p.disposition && p.triage_color !== '緑' ? '未再検' : '—'),
+                    preTransferVsChecked: hasFinalVs ? '記録あり' : (p.disposition && p.triage_color !== '緑' ? '再検記録なし' : '—'),
                 }
             })
         }

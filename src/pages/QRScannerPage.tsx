@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { parseQRCode } from '../types/qr'
-import { fetchPatientFlexible, activeSessionId, subscribeToTrainingSession, fetchActiveSessions, setActiveSession, subscribeToAllPatients } from '../lib/firestore'
+import { fetchPatientFlexible, activeSessionId, subscribeToTrainingSession, fetchActiveSessions, setActiveSession, subscribeToAllPatients, recordPatientAreaVisit } from '../lib/firestore'
 import { Patient, TrainingSession } from '../types/patient'
 import QRConfirmModal from '../components/QRConfirmModal'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
@@ -13,7 +13,7 @@ import { getPatientDisplayId, getPatientInitials, getPatientAgeGender } from '..
 
 const QRScannerPage: React.FC = () => {
     const navigate = useNavigate()
-    const { role } = useRole()
+    const { role, areaZone } = useRole()
     const [activeTab, setActiveTab] = useState<'qr' | 'list'>(() => {
         const params = new URLSearchParams(window.location.search)
         return params.get('tab') === 'list' ? 'list' : 'qr'
@@ -248,11 +248,20 @@ const QRScannerPage: React.FC = () => {
         return role === 'トリアージ担当' ? `/training/triage-patient/${id}` : `/training/patient/${id}`
     }
 
+    const triggerAreaRecord = (patientId: number) => {
+        if (role !== 'トリアージ担当' && areaZone && areaZone !== 'フリー') {
+            recordPatientAreaVisit(patientId, areaZone).catch((e) => {
+                console.error('[QRScannerPage] Failed to record patient area visit:', e)
+            })
+        }
+    }
+
     const handleConfirm = () => {
         if (pendingPatientId && pendingPatient) {
             // 遷移演出中の不要なカメラ再起動を防止
             setIsCameraActive(false)
             addRecentPatient(pendingPatient)
+            triggerAreaRecord(pendingPatient.id)
             navigate(getPatientPath(pendingPatientId))
         }
     }
@@ -314,11 +323,26 @@ const QRScannerPage: React.FC = () => {
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                     役割選択
                 </button>
-                {sessionTitle && (
-                    <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--primary)' }}>
-                        {sessionTitle}
-                    </span>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
+                    {role !== 'トリアージ担当' && areaZone && (
+                        <span style={{
+                            fontSize: '0.75rem',
+                            fontWeight: 800,
+                            padding: '0.22rem 0.55rem',
+                            borderRadius: '999px',
+                            backgroundColor: areaZone === '赤' ? '#fee2e2' : areaZone === '黄' ? '#fef3c7' : areaZone === '緑' ? '#d1fae5' : '#f1f5f9',
+                            color: areaZone === '赤' ? '#b91c1c' : areaZone === '黄' ? '#b45309' : areaZone === '緑' ? '#047857' : '#475569',
+                            border: `1px solid ${areaZone === '赤' ? '#fca5a5' : areaZone === '黄' ? '#fcd34d' : areaZone === '緑' ? '#6ee7b7' : '#cbd5e1'}`,
+                        }}>
+                            {areaZone === 'フリー' ? 'フリー担当' : `${areaZone}エリア担当`}
+                        </span>
+                    )}
+                    {sessionTitle && (
+                        <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--primary)' }}>
+                            {sessionTitle}
+                        </span>
+                    )}
+                </div>
             </div>
 
             {sessionStatus === 'paused' && (
@@ -635,7 +659,10 @@ const QRScannerPage: React.FC = () => {
                                                 transition: 'all 0.2s ease',
                                                 backgroundColor: 'white'
                                             }}
-                                            onClick={() => navigate(getPatientPath(p.id))}
+                                            onClick={() => {
+                                                triggerAreaRecord(p.id)
+                                                navigate(getPatientPath(p.id))
+                                            }}
                                         >
                                             <div>
                                                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.2rem' }}>

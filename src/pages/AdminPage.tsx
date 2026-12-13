@@ -314,6 +314,18 @@ const AdminPage: React.FC = () => {
     const [masterAuthError, setMasterAuthError] = useState(false)
     const [showMasterAuthPassword, setShowMasterAuthPassword] = useState(false)
     const [pendingMasterAction, setPendingMasterAction] = useState<(() => void) | null>(null)
+    const [masterAuthModalConfig, setMasterAuthModalConfig] = useState<{
+        title: string
+        description: string
+        confirmLabel: string
+        isDanger?: boolean
+    }>({
+        title: '上位管理者認証が必要',
+        description: '患者マスターの変更・作成・削除を行うには上位パスワードを入力してください。',
+        confirmLabel: '認証実行',
+        isDanger: false,
+    })
+    const pendingMasterResolveRef = useRef<((ok: boolean) => void) | null>(null)
 
     // 患者検索 & フィルター用ステート
     const [searchQuery, setSearchQuery] = useState('')
@@ -332,16 +344,59 @@ const AdminPage: React.FC = () => {
         }
     }
 
-    // 上位パスワード保護アクション実行時のラッパー関数
+    const closeMasterAuthModal = () => {
+        setShowMasterAuthModal(false)
+        setPendingMasterAction(null)
+        if (pendingMasterResolveRef.current) {
+            const resolve = pendingMasterResolveRef.current
+            pendingMasterResolveRef.current = null
+            resolve(false)
+        }
+    }
+
+    // 上位パスワード保護アクション実行時のラッパー関数（セッション内キャッシュあり）
     const requireMasterAuth = (action: () => void) => {
         if (isMasterAuthenticated) {
             action()
         } else {
+            setMasterAuthModalConfig({
+                title: '上位管理者認証が必要',
+                description: '患者マスターの変更・作成・削除を行うには上位パスワードを入力してください。',
+                confirmLabel: '認証実行',
+                isDanger: false,
+            })
             setPendingMasterAction(() => action)
             setMasterAuthInput('')
             setMasterAuthError(false)
+            setShowMasterAuthPassword(false)
             setShowMasterAuthModal(true)
         }
+    }
+
+    // 削除など重要操作向け：毎回必ず上位パスワード入力を求める確認関数
+    const requestMasterAuthConfirm = (options: {
+        title: string
+        description: string
+        confirmLabel?: string
+        isDanger?: boolean
+    }): Promise<boolean> => {
+        return new Promise((resolve) => {
+            if (pendingMasterResolveRef.current) {
+                pendingMasterResolveRef.current(false)
+            }
+            pendingMasterResolveRef.current = resolve
+            setPendingMasterAction(null)
+            setMasterAuthModalConfig({
+                title: options.title,
+                description: options.description,
+                confirmLabel: options.confirmLabel || '認証して削除実行',
+                isDanger: options.isDanger ?? true,
+            })
+            setMasterAuthInput('')
+            setMasterAuthError(false)
+            setShowMasterAuthPassword(false)
+            setShowMasterAuthModal(true)
+        })
     }
 
     const handleMasterAuthSubmit = (e: React.FormEvent) => {
@@ -351,6 +406,11 @@ const AdminPage: React.FC = () => {
             setIsMasterAuthenticated(true)
             setMasterAuthError(false)
             setShowMasterAuthModal(false)
+            if (pendingMasterResolveRef.current) {
+                const resolve = pendingMasterResolveRef.current
+                pendingMasterResolveRef.current = null
+                resolve(true)
+            }
             if (pendingMasterAction) {
                 pendingMasterAction()
                 setPendingMasterAction(null)
@@ -604,12 +664,44 @@ const AdminPage: React.FC = () => {
     }
 
     const handleOpenCleanupModal = () => {
-        // 全患者を一時取得してモーダルを開く
+        // 全セッション分の患者を一時取得してモーダルを開く（マスター含む全件取得で件数・孤立数を正確に集計）
         const unsub = subscribeToAllPatients((all) => {
             setAllPatientsForCleanup(all)
             setIsCleanupModalOpen(true)
             unsub()
-        }, true)
+        }, false)
+    }
+
+    // 単一セッションの削除（上位パスワード必須）
+    const handleDeleteSingleSession = async (session: TrainingSession) => {
+        const st = session.status || (session.isActive ? 'active' : 'ended')
+        if (st === 'active' || st === 'paused') {
+            alert('進行中・一時停止中のセッションは削除できません。先に訓練を終了してください。')
+            return
+        }
+        const ok = await requestMasterAuthConfirm({
+            title: '訓練セッションの完全削除',
+            description: `「${session.title || '無題セッション'}」と紐づく患者データを完全に削除します（※患者マスターは保護されます。取り消し不可）。実行するには上位パスワードを入力してください。`,
+            confirmLabel: '認証して削除する',
+            isDanger: true,
+        })
+        if (!ok) return
+        try {
+            const { deletedPatients } = await deleteSessionWithPatients(session.id)
+            if (displaySessionId === session.id) {
+                setDisplaySessionId(null)
+                setCurrentSessionId(null)
+                setCurrentSessionMeta(null)
+                setCurrentSessionTitle(null)
+                setSessionEnded(false)
+                setAdminView('home')
+            }
+            await loadActiveSessions()
+            alert(`セッション「${session.title || '無題セッション'}」と紐づく患者データ ${deletedPatients} 件を削除しました。`)
+        } catch (err) {
+            console.error('セッション削除エラー:', err)
+            alert('セッションの削除に失敗しました。')
+        }
     }
 
     const handleExportCSV = () => {
@@ -860,6 +952,20 @@ const AdminPage: React.FC = () => {
                                                 }}
                                             >
                                                 📱 プレイヤーを招待
+                                            </button>
+                                        )}
+                                        {(st === 'ended' || st === 'preparing') && (
+                                            <button
+                                                onClick={() => handleDeleteSingleSession(currentSessionMeta)}
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '0.3rem',
+                                                    padding: '0.25rem 0.65rem', borderRadius: '999px',
+                                                    fontSize: '0.78rem', fontWeight: '600', color: '#dc2626',
+                                                    background: '#fef2f2', border: '1px solid #fecaca',
+                                                    cursor: 'pointer', whiteSpace: 'nowrap',
+                                                }}
+                                            >
+                                                🗑️ このセッションを削除
                                             </button>
                                         )}
                                     </div>
@@ -1545,64 +1651,139 @@ const AdminPage: React.FC = () => {
                     </div>
                     <UsageAnalyticsPanel />
 
-                    {/* 過去・終了済みセッションの閲覧（目立たない折りたたみ） */}
+                    {/* 過去・終了済みセッションの閲覧・削除 */}
                     {activeSessionsList.length > 0 && (
                         <details style={{
                             marginTop: '1.5rem',
-                            padding: '0.75rem 1rem',
+                            padding: '0.85rem 1rem',
                             backgroundColor: '#f8fafc',
                             border: '1px solid var(--gray-200)',
                             borderRadius: '10px',
                             fontSize: '0.84rem',
                             color: 'var(--gray-600)',
                         }}>
-                            <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--gray-600)' }}>
-                                🗂️ 過去の訓練セッション・振り返りログを閲覧する（終了済み {activeSessionsList.filter(s => (s.status || (s.isActive ? 'active' : 'ended')) === 'ended').length}件 / 全{activeSessionsList.length}件）
+                            <summary style={{ cursor: 'pointer', fontWeight: 600, color: 'var(--gray-700)' }}>
+                                🗂️ 過去の訓練セッション・振り返りログを閲覧／削除する（終了済み {activeSessionsList.filter(s => (s.status || (s.isActive ? 'active' : 'ended')) === 'ended').length}件 / 全{activeSessionsList.length}件）
                             </summary>
-                            <div style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
-                                <select
-                                    defaultValue=""
-                                    onChange={(e) => {
-                                        const val = e.target.value
-                                        if (!val) return
-                                        if (val === 'ALL_MASTER') {
-                                            setShowMasterAll(true)
-                                            setDisplaySessionId(null)
-                                            setCurrentSessionId(null)
-                                            setAdminView('master')
-                                            setActiveTab('patients')
-                                        } else {
-                                            setShowMasterAll(false)
-                                            setDisplaySessionId(val)
-                                            const target = activeSessionsList.find(s => s.id === val)
-                                            const st = target ? (target.status || (target.isActive ? 'active' : 'ended')) : null
-                                            setCurrentSessionId((st === 'active' || st === 'paused') ? val : null)
-                                            setSessionEnded(st === 'ended')
-                                            setAdminView('session')
-                                            setActiveTab('dashboard')
-                                        }
-                                    }}
-                                    style={{
-                                        padding: '0.4rem 0.7rem',
-                                        borderRadius: '6px',
-                                        border: '1px solid var(--gray-300)',
-                                        fontSize: '0.85rem',
-                                        backgroundColor: '#fff',
-                                        maxWidth: '100%',
-                                    }}
-                                >
-                                    <option value="">-- 閲覧するセッションを選択 --</option>
+                            <div style={{ marginTop: '0.85rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+                                    <span style={{ fontSize: '0.8rem', color: 'var(--gray-600)' }}>
+                                        不要な試験用セッションは個別削除、または「まとめて整理・一括削除」から消去できます（削除には上位パスワードが必要）。
+                                    </span>
+                                    <button
+                                        type="button"
+                                        onClick={handleOpenCleanupModal}
+                                        className="button button--secondary"
+                                        style={{
+                                            width: 'auto',
+                                            padding: '0.4rem 0.85rem',
+                                            fontSize: '0.8rem',
+                                            fontWeight: 700,
+                                            color: '#dc2626',
+                                            borderColor: '#fecaca',
+                                            backgroundColor: '#fef2f2',
+                                            whiteSpace: 'nowrap',
+                                        }}
+                                    >
+                                        🧹 まとめて整理・一括削除
+                                    </button>
+                                </div>
+
+                                <div style={{
+                                    display: 'flex',
+                                    flexDirection: 'column',
+                                    gap: '0.45rem',
+                                    maxHeight: '340px',
+                                    overflowY: 'auto',
+                                    paddingRight: '0.2rem',
+                                }}>
                                     {activeSessionsList.map(s => {
                                         const st = s.status || (s.isActive ? 'active' : 'ended')
-                                        const stTag = st === 'preparing' ? '[準備中]' : st === 'paused' ? '[一時停止]' : st === 'active' ? '[訓練中]' : '[終了]'
+                                        const canDelete = st === 'ended' || st === 'preparing'
+                                        const badgeStyle =
+                                            st === 'active'
+                                                ? { bg: '#dcfce7', color: '#166534', label: '訓練中' }
+                                                : st === 'paused'
+                                                    ? { bg: '#fef3c7', color: '#92400e', label: '一時停止' }
+                                                    : st === 'preparing'
+                                                        ? { bg: '#dbeafe', color: '#1e40af', label: '準備中' }
+                                                        : { bg: '#e2e8f0', color: '#475569', label: '終了' }
+                                        const dateStr = s.createdAt ? new Date(s.createdAt).toLocaleString('ja-JP') : '日時不明'
                                         return (
-                                            <option key={s.id} value={s.id}>
-                                                {stTag} {s.title || '無題セッション'} ({s.id.replace('session_', '')})
-                                            </option>
+                                            <div
+                                                key={s.id}
+                                                style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: '0.75rem',
+                                                    padding: '0.6rem 0.85rem',
+                                                    borderRadius: '8px',
+                                                    border: '1px solid var(--gray-200)',
+                                                    backgroundColor: '#ffffff',
+                                                    flexWrap: 'wrap',
+                                                }}
+                                            >
+                                                <div style={{ minWidth: 0, flex: '1 1 220px' }}>
+                                                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                                                        <span style={{
+                                                            fontSize: '0.7rem',
+                                                            fontWeight: 700,
+                                                            padding: '0.12rem 0.45rem',
+                                                            borderRadius: '999px',
+                                                            backgroundColor: badgeStyle.bg,
+                                                            color: badgeStyle.color,
+                                                            whiteSpace: 'nowrap',
+                                                        }}>
+                                                            {badgeStyle.label}
+                                                        </span>
+                                                        <span style={{ fontWeight: 700, fontSize: '0.88rem', color: 'var(--gray-900)' }}>
+                                                            {s.title || '無題セッション'}
+                                                        </span>
+                                                    </div>
+                                                    <div style={{ fontSize: '0.75rem', color: 'var(--gray-500)', marginTop: '0.15rem' }}>
+                                                        作成: {dateStr} ／ 患者: {s.totalPatients ?? '-'}名 ／ ID: {s.id.replace('session_', '')}
+                                                    </div>
+                                                </div>
+                                                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', flexShrink: 0 }}>
+                                                    <button
+                                                        type="button"
+                                                        className="button button--secondary"
+                                                        style={{ width: 'auto', padding: '0.32rem 0.7rem', fontSize: '0.78rem' }}
+                                                        onClick={() => {
+                                                            setShowMasterAll(false)
+                                                            setDisplaySessionId(s.id)
+                                                            setCurrentSessionId((st === 'active' || st === 'paused') ? s.id : null)
+                                                            setCurrentSessionTitle(s.title)
+                                                            setSessionEnded(st === 'ended')
+                                                            setAdminView('session')
+                                                            setActiveTab('dashboard')
+                                                        }}
+                                                    >
+                                                        📊 閲覧
+                                                    </button>
+                                                    {canDelete && (
+                                                        <button
+                                                            type="button"
+                                                            className="button button--secondary"
+                                                            style={{
+                                                                width: 'auto',
+                                                                padding: '0.32rem 0.65rem',
+                                                                fontSize: '0.78rem',
+                                                                color: '#dc2626',
+                                                                borderColor: '#fecaca',
+                                                                backgroundColor: '#fef2f2',
+                                                            }}
+                                                            onClick={() => handleDeleteSingleSession(s)}
+                                                        >
+                                                            🗑️ 削除
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
                                         )
                                     })}
-                                    <option value="ALL_MASTER">🌐 過去ログ・マスター全件表示</option>
-                                </select>
+                                </div>
                             </div>
                         </details>
                     )}
@@ -1962,14 +2143,14 @@ const AdminPage: React.FC = () => {
                         justifyContent: 'center',
                         padding: '1.5rem'
                     }}
-                    onClick={() => setShowMasterAuthModal(false)}
+                    onClick={closeMasterAuthModal}
                 >
                     <div
                         style={{
                             backgroundColor: 'var(--white)',
                             borderRadius: '16px',
                             padding: '2rem',
-                            maxWidth: '380px',
+                            maxWidth: '400px',
                             width: '100%',
                             boxShadow: '0 25px 50px -12px rgba(0,0,0,0.4)',
                             textAlign: 'center'
@@ -1980,8 +2161,8 @@ const AdminPage: React.FC = () => {
                             width: '48px',
                             height: '48px',
                             borderRadius: '50%',
-                            backgroundColor: 'rgba(139, 92, 246, 0.1)',
-                            color: '#6d28d9',
+                            backgroundColor: masterAuthModalConfig.isDanger ? 'rgba(220, 38, 38, 0.1)' : 'rgba(139, 92, 246, 0.1)',
+                            color: masterAuthModalConfig.isDanger ? '#dc2626' : '#6d28d9',
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
@@ -1991,10 +2172,12 @@ const AdminPage: React.FC = () => {
                                 <path d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
                             </svg>
                         </div>
-                        <h2 style={{ fontSize: '1.25rem', fontWeight: '700', marginBottom: '0.5rem', color: 'var(--gray-900)' }}>上位管理者認証が必要</h2>
-                        <p style={{ fontSize: '0.85rem', color: 'var(--gray-600)', marginBottom: '1.25rem', lineHeight: '1.4' }}>
-                            患者マスターの変更・作成・削除を行うには上位パスワードを入力してください。<br/>
-                            <span style={{ fontSize: '0.82rem', color: 'var(--gray-500)', fontWeight: 600 }}>ヒント：作成病院名 + @ + 作成者</span>
+                        <h2 style={{ fontSize: '1.2rem', fontWeight: '700', marginBottom: '0.5rem', color: masterAuthModalConfig.isDanger ? '#b91c1c' : 'var(--gray-900)' }}>
+                            {masterAuthModalConfig.title}
+                        </h2>
+                        <p style={{ fontSize: '0.84rem', color: 'var(--gray-600)', marginBottom: '1.25rem', lineHeight: '1.5' }}>
+                            {masterAuthModalConfig.description}<br/>
+                            <span style={{ fontSize: '0.8rem', color: 'var(--gray-500)', fontWeight: 600 }}>ヒント：作成病院名 + @ + 作成者</span>
                         </p>
                         <form onSubmit={handleMasterAuthSubmit}>
                             <div style={{ position: 'relative', marginBottom: '1rem' }}>
@@ -2004,19 +2187,42 @@ const AdminPage: React.FC = () => {
                                     value={masterAuthInput}
                                     onChange={(e) => { setMasterAuthInput(e.target.value); setMasterAuthError(false); }}
                                     className="input"
-                                    style={{ marginBottom: 0, textAlign: 'center', fontSize: '1rem', paddingRight: '2.5rem' }}
+                                    style={{ marginBottom: 0, textAlign: 'center', fontSize: '1rem', paddingRight: '4.8rem' }}
                                     autoFocus
                                 />
                                 <button
                                     type="button"
                                     onClick={() => setShowMasterAuthPassword(!showMasterAuthPassword)}
-                                    style={{ position: 'absolute', right: '10px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', color: 'var(--gray-500)', cursor: 'pointer', padding: '0.25rem', display: 'flex', alignItems: 'center' }}
+                                    aria-label={showMasterAuthPassword ? "パスワードを非表示にする" : "パスワードを表示する"}
+                                    style={{
+                                        position: 'absolute',
+                                        right: '8px',
+                                        top: '50%',
+                                        transform: 'translateY(-50%)',
+                                        background: 'var(--gray-100)',
+                                        border: '1px solid var(--gray-200)',
+                                        borderRadius: '6px',
+                                        color: 'var(--gray-700)',
+                                        cursor: 'pointer',
+                                        padding: '0.2rem 0.45rem',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '0.25rem',
+                                        fontSize: '0.72rem',
+                                        fontWeight: 600,
+                                    }}
                                     title={showMasterAuthPassword ? "非表示" : "表示"}
                                 >
                                     {showMasterAuthPassword ? (
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                                        <>
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path><line x1="1" y1="1" x2="23" y2="23"></line></svg>
+                                            <span>隠す</span>
+                                        </>
                                     ) : (
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                        <>
+                                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+                                            <span>表示</span>
+                                        </>
                                     )}
                                 </button>
                             </div>
@@ -2029,7 +2235,7 @@ const AdminPage: React.FC = () => {
                                 <button
                                     type="button"
                                     className="button button--secondary"
-                                    onClick={() => setShowMasterAuthModal(false)}
+                                    onClick={closeMasterAuthModal}
                                     style={{ flex: 1 }}
                                 >
                                     キャンセル
@@ -2037,9 +2243,13 @@ const AdminPage: React.FC = () => {
                                 <button
                                     type="submit"
                                     className="button button--primary"
-                                    style={{ flex: 1, backgroundColor: '#6d28d9', borderColor: '#6d28d9' }}
+                                    style={{
+                                        flex: 1,
+                                        backgroundColor: masterAuthModalConfig.isDanger ? '#dc2626' : '#6d28d9',
+                                        borderColor: masterAuthModalConfig.isDanger ? '#dc2626' : '#6d28d9',
+                                    }}
                                 >
-                                    認証実行
+                                    {masterAuthModalConfig.confirmLabel}
                                 </button>
                             </div>
                         </form>
@@ -2122,19 +2332,42 @@ const AdminPage: React.FC = () => {
                     sessions={activeSessionsList}
                     allPatients={allPatientsForCleanup}
                     onClose={() => setIsCleanupModalOpen(false)}
-                    onDeleteSessions={async (ids) => {
+                    onDeleteSessions={async (ids, patientTotal) => {
+                        const ok = await requestMasterAuthConfirm({
+                            title: '選択セッションの一括削除',
+                            description: `選択した ${ids.length} 件のセッションと紐づく ${patientTotal} 件の患者データを完全に削除します（※患者マスターは保護されます。取り消し不可）。実行するには上位パスワードを入力してください。`,
+                            confirmLabel: '認証して一括削除',
+                            isDanger: true,
+                        })
+                        if (!ok) return false
                         for (const id of ids) {
                             await deleteSessionWithPatients(id)
+                        }
+                        if (displaySessionId && ids.includes(displaySessionId)) {
+                            setDisplaySessionId(null)
+                            setCurrentSessionId(null)
+                            setCurrentSessionMeta(null)
+                            setCurrentSessionTitle(null)
+                            setSessionEnded(false)
                         }
                         await loadActiveSessions()
                         setAllPatientsForCleanup(prev => prev.filter(p => !p.session_id || !ids.includes(p.session_id)))
                         alert(`${ids.length} 件のセッションと紐づく患者データを削除しました。`)
+                        return true
                     }}
-                    onDeleteOrphans={async () => {
+                    onDeleteOrphans={async (orphanCount) => {
+                        const ok = await requestMasterAuthConfirm({
+                            title: '孤立患者データの完全削除',
+                            description: `紐づけ先セッションが存在しない古い患者データ ${orphanCount} 件を完全に削除します（※患者マスターは保護されます）。実行するには上位パスワードを入力してください。`,
+                            confirmLabel: '認証して削除する',
+                            isDanger: true,
+                        })
+                        if (!ok) return false
                         const validIds = new Set(activeSessionsList.map(s => s.id))
                         const deletedCount = await deleteOrphanedSessionPatients(validIds)
                         setAllPatientsForCleanup(prev => prev.filter(p => !p.session_id || validIds.has(p.session_id)))
                         alert(`${deletedCount} 件の孤立患者データを削除しました。`)
+                        return true
                     }}
                     onExportSessionsCSV={(ids) => {
                         const targetPatients = allPatientsForCleanup.filter(p => p.session_id && ids.includes(p.session_id))

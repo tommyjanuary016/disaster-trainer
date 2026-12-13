@@ -6,8 +6,8 @@ interface DataCleanupModalProps {
     sessions: TrainingSession[]
     allPatients: Patient[]
     onClose: () => void
-    onDeleteSessions: (sessionIds: string[]) => Promise<void>
-    onDeleteOrphans: () => Promise<void>
+    onDeleteSessions: (sessionIds: string[], patientTotal: number) => Promise<boolean>
+    onDeleteOrphans: (orphanCount: number) => Promise<boolean>
     onExportSessionsCSV: (sessionIds: string[]) => void
 }
 
@@ -39,8 +39,15 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
         return { patientCountBySession: counts, orphanCount: orphans }
     }, [sessions, allPatients])
 
+    const getSessionStatus = (s: TrainingSession) => s.status || (s.isActive ? 'active' : 'ended')
+
+    const isSessionProtected = (s: TrainingSession) => {
+        const st = getSessionStatus(s)
+        return st === 'active' || st === 'paused'
+    }
+
     const deletableSessions = useMemo(
-        () => sessions.filter(s => !s.isActive),
+        () => sessions.filter(s => !isSessionProtected(s)),
         [sessions]
     )
 
@@ -78,14 +85,12 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
 
     const handleDeleteSelected = async () => {
         if (selectedIds.size === 0 || isDeleting) return
-        const ok = window.confirm(
-            `選択した ${selectedIds.size} 件のセッションと、紐づく ${selectedPatientTotal} 件の患者データを完全に削除しますか？\n（※患者マスターは保護されます。この操作は取り消せません）`
-        )
-        if (!ok) return
         setIsDeleting(true)
         try {
-            await onDeleteSessions(Array.from(selectedIds))
-            setSelectedIds(new Set())
+            const executed = await onDeleteSessions(Array.from(selectedIds), selectedPatientTotal)
+            if (executed) {
+                setSelectedIds(new Set())
+            }
         } finally {
             setIsDeleting(false)
         }
@@ -93,13 +98,9 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
 
     const handleDeleteOrphans = async () => {
         if (orphanCount === 0 || isDeleting) return
-        const ok = window.confirm(
-            `セッションが既に存在しない古い患者データ（孤立データ）${orphanCount} 件を完全に削除しますか？\n（※患者マスターは保護されます）`
-        )
-        if (!ok) return
         setIsDeleting(true)
         try {
-            await onDeleteOrphans()
+            await onDeleteOrphans(orphanCount)
         } finally {
             setIsDeleting(false)
         }
@@ -137,7 +138,7 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
                             🧹 過去データの整理（アーカイブ削除）
                         </h2>
                         <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--gray-600)' }}>
-                            終了済みの訓練セッションと紐づく患者データを削除します。進行中のセッションと患者マスターは保護されます。
+                            終了済み・準備中の訓練セッションと紐づく患者データを削除します（削除時に上位パスワード認証が必要です）。進行中・一時停止中のセッションと患者マスターは保護されます。
                         </p>
                     </div>
                     <button
@@ -196,7 +197,7 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
                         className="button button--secondary"
                         style={{ width: 'auto', padding: '0.35rem 0.75rem', fontSize: '0.8rem' }}
                     >
-                        終了済みをすべて選択 ({deletableSessions.length})
+                        削除可能をすべて選択 ({deletableSessions.length})
                     </button>
                     <button
                         onClick={selectOlderThan30Days}
@@ -225,7 +226,8 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
                     ) : (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                             {sessions.map(s => {
-                                const isProtected = Boolean(s.isActive)
+                                const st = getSessionStatus(s)
+                                const isProtected = isSessionProtected(s)
                                 const checked = selectedIds.has(s.id)
                                 const count = patientCountBySession.get(s.id) || 0
                                 const dateStr = s.createdAt ? new Date(s.createdAt).toLocaleString('ja-JP') : '日時不明'
@@ -255,12 +257,26 @@ export const DataCleanupModal: React.FC<DataCleanupModalProps> = ({
                                                 <span style={{ fontWeight: 'bold', fontSize: '0.92rem', color: 'var(--gray-900)' }}>
                                                     {s.title || '（無題のセッション）'}
                                                 </span>
-                                                {isProtected ? (
+                                                {st === 'active' ? (
                                                     <span style={{
                                                         fontSize: '0.72rem', fontWeight: 'bold', padding: '0.15rem 0.5rem',
                                                         borderRadius: '999px', backgroundColor: '#dcfce7', color: '#166534',
                                                     }}>
                                                         進行中（削除不可）
+                                                    </span>
+                                                ) : st === 'paused' ? (
+                                                    <span style={{
+                                                        fontSize: '0.72rem', fontWeight: 'bold', padding: '0.15rem 0.5rem',
+                                                        borderRadius: '999px', backgroundColor: '#fef3c7', color: '#92400e',
+                                                    }}>
+                                                        一時停止中（削除不可）
+                                                    </span>
+                                                ) : st === 'preparing' ? (
+                                                    <span style={{
+                                                        fontSize: '0.72rem', fontWeight: 'bold', padding: '0.15rem 0.5rem',
+                                                        borderRadius: '999px', backgroundColor: '#dbeafe', color: '#1e40af',
+                                                    }}>
+                                                        準備中
                                                     </span>
                                                 ) : (
                                                     <span style={{

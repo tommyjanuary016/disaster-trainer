@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { parseQRCode } from '../types/qr'
-import { fetchPatientFlexible, activeSessionId, subscribeToTrainingSession, fetchActiveSessions, setActiveSession, subscribeToAllPatients, recordPatientAreaVisit } from '../lib/firestore'
+import { fetchPatientFlexible, activeSessionId, subscribeToTrainingSession, fetchActiveSessions, setActiveSession, subscribeToAllPatients, recordPatientAreaVisit, recordPatientArrival } from '../lib/firestore'
 import { Patient, TrainingSession } from '../types/patient'
 import QRConfirmModal from '../components/QRConfirmModal'
 import { AreaZoneBadge } from '../components/AreaZoneBadge'
@@ -250,6 +250,10 @@ const QRScannerPage: React.FC = () => {
     }
 
     const triggerAreaRecord = (patientId: number) => {
+        // ソフト方式：未搬入のまま医療者がスキャンした場合は裏側で自動搬入済にする（ブロックしない）
+        recordPatientArrival(patientId, 'auto_scan').catch((e) => {
+            console.error('[QRScannerPage] Failed to auto-record patient arrival:', e)
+        })
         if (role !== 'トリアージ担当' && areaZone && areaZone !== 'フリー') {
             recordPatientAreaVisit(patientId, areaZone).catch((e) => {
                 console.error('[QRScannerPage] Failed to record patient area visit:', e)

@@ -3,6 +3,7 @@
 export type TriageColor = '赤' | '黄' | '緑' | '黒'
 export type TreatmentAreaColor = '赤' | '黄' | '緑'
 export type AreaZone = TreatmentAreaColor | 'フリー'
+export type ArrivalSource = 'actor' | 'controller' | 'auto_scan'
 export type PatientStatus = '初期状態' | 'アセスメント完了' | '処置中' | '安定化済' | '処置完了' | '悪化' | '急変'
 
 // 診療エリア担当スタッフによる対応（搬入・移動）履歴
@@ -122,6 +123,10 @@ export interface Patient {
     // 搬出・転帰（Disposition / 終了ポイント）
     disposition?: PatientDisposition
 
+    // 病院搬入（開始ポイント）記録
+    arrived_at_ms?: number | null
+    arrived_by?: ArrivalSource
+
     // 診療エリア担当の役割選択から自動記録された搬入・移動履歴
     area_history?: AreaHistoryEntry[]
 }
@@ -164,6 +169,7 @@ export interface TrainingSession {
     examLockTimeMinutes?: number;
     treatmentLockTimeMinutes?: number;
     isTestMode?: boolean;         // 動作確認モード（全拘束時間5秒）
+    actorAssistEnabled?: boolean; // 模擬患者アシスト（搬入ボタン＆状況アラート：検証モード時は自動OFF）
     sessionStartMs?: number;      // セッション開始時のUNIXタイムスタンプ（ms）
     endedAtMs?: number | null;    // セッション終了時のUNIXタイムスタンプ（ms）
     controllerNotes?: string;     // コントローラーの振り返り・気づきメモ

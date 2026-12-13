@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { subscribeToPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession, recordPatientAreaVisit } from '../lib/firestore'
+import { subscribeToPatient, startTreatmentTimer, updatePatientFlags, activeSessionId, subscribeToTrainingSession, recordPatientAreaVisit, recordPatientArrival } from '../lib/firestore'
 import { Patient } from '../types/patient'
 import { parseQRCode, ParsedQRCode } from '../types/qr'
 import { getMedicalItemById } from '../data/items'
@@ -523,7 +523,12 @@ const TreatmentScanPage: React.FC = () => {
                 } : null
             }
 
-            // 診療エリア担当のエリア自動記録（QRスキャン画面を通らない直接遷移等のフォールバック）
+            // 未搬入時の自動搬入＋診療エリア担当のエリア自動記録（直接遷移等のフォールバック）
+            if (!patient?.arrived_at_ms) {
+                recordPatientArrival(pid, 'auto_scan').catch((e) => {
+                    console.error('[TreatmentScanPage] Failed to auto-record arrival:', e)
+                })
+            }
             if (role !== 'トリアージ担当' && areaZone && areaZone !== 'フリー') {
                 recordPatientAreaVisit(pid, areaZone).catch((e) => {
                     console.error('[TreatmentScanPage] Failed to record patient area visit:', e)

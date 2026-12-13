@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { usePatient } from '../hooks/usePatient'
-import { Patient } from '../types/patient'
+import { Patient, TrainingSession } from '../types/patient'
+import { activeSessionId, recordPatientArrival, subscribeToTrainingSession } from '../lib/firestore'
 import LoadingScreen from '../components/LoadingScreen'
 import { useDeterioration } from '../hooks/useDeterioration'
 import { resolveActorGuidance } from '../lib/actorGuidance'
@@ -37,6 +38,38 @@ const PatientActorPage: React.FC = () => {
         return params.get('modal') === '1'
     })
     const [showDispositionModal, setShowDispositionModal] = useState(false)
+    const [sessionMeta, setSessionMeta] = useState<TrainingSession | null>(null)
+    const [isArrivingSubmitting, setIsArrivingSubmitting] = useState(false)
+    const [nowMs, setNowMs] = useState<number>(() => Date.now())
+    const [dismissedAlerts, setDismissedAlerts] = useState<Record<string, number>>({})
+    const lastVibratedAlertRef = useRef<string | null>(null)
+
+    useEffect(() => {
+        const sid = patient?.session_id || activeSessionId
+        if (!sid) return
+        const unsub = subscribeToTrainingSession(sid, (s) => setSessionMeta(s))
+        return () => unsub()
+    }, [patient?.session_id])
+
+    useEffect(() => {
+        const id = window.setInterval(() => setNowMs(Date.now()), 10000)
+        return () => window.clearInterval(id)
+    }, [])
+
+    const isAssistActive = Boolean(!sessionMeta?.isTestMode && sessionMeta?.actorAssistEnabled !== false)
+
+    const handleMarkArrived = async () => {
+        if (!patient || isArrivingSubmitting) return
+        setIsArrivingSubmitting(true)
+        try {
+            soundEngine.playClickBeep()
+            await recordPatientArrival(patient.id, 'actor')
+        } catch (e) {
+            console.error('[PatientActorPage] Failed to record arrival:', e)
+        } finally {
+            setIsArrivingSubmitting(false)
+        }
+    }
 
     // 模擬患者としてQRコードを提示して待機中、画面がスリープしないよう自動維持
     useWakeLock(true)
@@ -108,6 +141,124 @@ const PatientActorPage: React.FC = () => {
     }
 
     const guidance = resolveActorGuidance(patient, currentVitalsStruct, currentVitalsText)
+
+    // 模擬患者アシスト：状況に応じた3種アラート（放置訴え／最終V/S声かけ／到着ボタン押し忘れ）
+    const activeAssistAlert: {
+        id: 'final_vs' | 'disposition_reminder' | 'idle_prompt'
+        icon: string
+        title: string
+        message: string
+        isConfidentialPrompt: boolean
+        bg: string
+        border: string
+        color: string
+    } | null = (() => {
+        if (!isAssistActive || !patient.arrived_at_ms || patient.disposition) return null
+        if (sessionMeta?.status === 'paused' || sessionMeta?.status === 'ended') return null
+
+        const COOLDOWN_MS = 10 * 60 * 1000
+        const isCooledDown = (key: string) => {
+            const dismissedAt = dismissedAlerts[key]
+            return !dismissedAt || (nowMs - dismissedAt >= COOLDOWN_MS)
+        }
+
+        const doneList = patient.completed_treatments || []
+        const vitalsCount = doneList.filter(t => t === 'vitals').length
+        const reqList = patient.required_treatments || []
+        const isPostDone = Boolean(
+            patient.post_vs_time_ms ||
+            patient.stabilization_completed ||
+            (reqList.length > 0 && reqList.every(rt => doneList.includes(rt.treatment_id)))
+        )
+
+        const activityCandidates = [
+            patient.arrived_at_ms,
+            patient.triage_time_ms,
+            patient.initial_vs_time_ms,
+            patient.post_vs_time_ms,
+            patient.timer_started_at ?? undefined,
+            patient.blood_transfusion_requested_at ?? undefined,
+            ...(patient.area_history?.map(h => h.recorded_at_ms) || []),
+            ...(patient.active_treatments?.map(a => a.started_at + a.duration_ms) || []),
+        ].filter((v): v is number => typeof v === 'number' && v > 0)
+        const lastActivityMs = activityCandidates.length > 0 ? Math.max(...activityCandidates) : patient.arrived_at_ms
+
+        // 1. 処置揃い後3分経過・最終V/S未再検・赤黄・発話可能 → 自然な声かけ促し
+        if (
+            !guidance.isSpeechBlocked &&
+            patient.triage_color !== '緑' &&
+            patient.triage_color !== '黒' &&
+            isPostDone &&
+            patient.post_vs_time_ms &&
+            vitalsCount < 2 &&
+            nowMs - patient.post_vs_time_ms >= 3 * 60 * 1000 &&
+            isCooledDown('final_vs')
+        ) {
+            return {
+                id: 'final_vs',
+                icon: '🩺',
+                title: '移動前の自然なひと言（演技ヒント）',
+                message: '処置がひと通り終わったようです。病棟や検査へ移動する前に「血圧はもう測らなくていいですか？」と自然に聞いてみましょう。',
+                isConfidentialPrompt: true,
+                bg: '#eff6ff',
+                border: '#3b82f6',
+                color: '#1e3a8a',
+            }
+        }
+
+        // 2. 到着ボタン押し忘れ確認（搬入から25分以上、または処置揃いから8分以上経過）
+        const overArrivalLimit = nowMs - patient.arrived_at_ms >= 25 * 60 * 1000
+        const overPostLimit = Boolean(patient.post_vs_time_ms && nowMs - patient.post_vs_time_ms >= 8 * 60 * 1000)
+        if ((overArrivalLimit || overPostLimit) && isCooledDown('disposition_reminder')) {
+            return {
+                id: 'disposition_reminder',
+                icon: '🏁',
+                title: '目的地への到着確認',
+                message: 'もう病棟・手術室・退場口などへ移動しましたか？到着していれば画面下の「目的地に到着した」ボタンを押してください。',
+                isConfidentialPrompt: false,
+                bg: '#ecfdf5',
+                border: '#10b981',
+                color: '#065f46',
+            }
+        }
+
+        // 3. 12分以上操作なし・発話可能 → 苦痛・待機の自然な訴え
+        if (
+            !guidance.isSpeechBlocked &&
+            nowMs - lastActivityMs >= 12 * 60 * 1000 &&
+            isCooledDown('idle_prompt')
+        ) {
+            return {
+                id: 'idle_prompt',
+                icon: '💬',
+                title: 'しばらく対応が空いています（演技ヒント）',
+                message: '実際の患者さんのように、少し苦しそうに声をかけてみましょう（例：「先生、苦しいです…」「まだでしょうか…」）。',
+                isConfidentialPrompt: true,
+                bg: '#fff7ed',
+                border: '#f97316',
+                color: '#9a3412',
+            }
+        }
+
+        return null
+    })()
+
+    useEffect(() => {
+        if (!activeAssistAlert) {
+            lastVibratedAlertRef.current = null
+            return
+        }
+        if (lastVibratedAlertRef.current !== activeAssistAlert.id) {
+            lastVibratedAlertRef.current = activeAssistAlert.id
+            try {
+                if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+                    navigator.vibrate([120, 80, 120])
+                }
+            } catch {
+                // バイブ非対応端末は無視
+            }
+        }
+    }, [activeAssistAlert?.id])
 
     const parseHrRr = (text: string) => {
         let hr = 80
@@ -230,7 +381,116 @@ const PatientActorPage: React.FC = () => {
                             (患者ID: {patient.base_patient_id || patient.id})
                         </span>
                     </div>
+                    {isAssistActive && patient.arrived_at_ms && (
+                        <div style={{ marginTop: '0.35rem', fontSize: '0.76rem', color: '#047857', fontWeight: 700 }}>
+                            ✅ 病院搬入済（{new Date(patient.arrived_at_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}）
+                        </div>
+                    )}
                 </div>
+
+                {/* 模擬患者アシスト：病院搬入（開始）ボタン（未搬入＆アシストON時のみ） */}
+                {isAssistActive && !patient.arrived_at_ms && !patient.disposition && (
+                    <div style={{
+                        margin: '0.75rem 0 1rem',
+                        padding: '1rem',
+                        backgroundColor: '#eff6ff',
+                        border: '2px solid #2563eb',
+                        borderRadius: '14px',
+                        textAlign: 'center',
+                        boxShadow: '0 4px 12px rgba(37, 99, 235, 0.14)',
+                    }}>
+                        <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#1e3a8a', marginBottom: '0.35rem' }}>
+                            🏥 病院の入口に到着したら押してください
+                        </div>
+                        <p style={{ margin: '0 0 0.75rem', fontSize: '0.78rem', color: '#475569', lineHeight: 1.45 }}>
+                            このボタンを押した時刻が「病着時刻」として記録され、容体タイマーがスタートします。
+                        </p>
+                        <button
+                            type="button"
+                            disabled={isArrivingSubmitting}
+                            onClick={handleMarkArrived}
+                            style={{
+                                width: '100%',
+                                padding: '0.9rem',
+                                borderRadius: '10px',
+                                border: 'none',
+                                backgroundColor: '#2563eb',
+                                color: '#ffffff',
+                                fontWeight: 800,
+                                fontSize: '1rem',
+                                cursor: 'pointer',
+                                boxShadow: '0 4px 10px rgba(37, 99, 235, 0.28)',
+                            }}
+                        >
+                            {isArrivingSubmitting ? '記録中...' : '🏥 病院に到着した（搬入開始）'}
+                        </button>
+                    </div>
+                )}
+
+                {/* 模擬患者アシスト：状況別アラート（第1階層ではネタバレ防止で簡易チップ、第2階層で詳細表示） */}
+                {activeAssistAlert && (
+                    viewLayer === 'public' && activeAssistAlert.isConfidentialPrompt ? (
+                        <button
+                            type="button"
+                            onClick={() => setViewLayer('private')}
+                            style={{
+                                width: '100%',
+                                marginBottom: '0.85rem',
+                                padding: '0.75rem 1rem',
+                                borderRadius: '12px',
+                                border: `2px solid ${activeAssistAlert.border}`,
+                                backgroundColor: activeAssistAlert.bg,
+                                color: activeAssistAlert.color,
+                                fontWeight: 800,
+                                fontSize: '0.88rem',
+                                display: 'flex',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                gap: '0.5rem',
+                                cursor: 'pointer',
+                                textAlign: 'left',
+                            }}
+                        >
+                            <span>🔔 模擬患者さんへの演技ヒントが届いています（タップで確認）</span>
+                            <span style={{ flexShrink: 0 }}>→</span>
+                        </button>
+                    ) : (
+                        <div style={{
+                            marginBottom: '0.9rem',
+                            padding: '0.85rem 1rem',
+                            borderRadius: '12px',
+                            border: `2px solid ${activeAssistAlert.border}`,
+                            backgroundColor: activeAssistAlert.bg,
+                            color: activeAssistAlert.color,
+                        }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '0.5rem', marginBottom: '0.3rem' }}>
+                                <div style={{ fontWeight: 800, fontSize: '0.9rem' }}>
+                                    {activeAssistAlert.icon} {activeAssistAlert.title}
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setDismissedAlerts(prev => ({ ...prev, [activeAssistAlert.id]: Date.now() }))}
+                                    style={{
+                                        border: `1px solid ${activeAssistAlert.border}`,
+                                        background: '#ffffff',
+                                        color: activeAssistAlert.color,
+                                        borderRadius: '6px',
+                                        padding: '0.18rem 0.5rem',
+                                        fontSize: '0.74rem',
+                                        fontWeight: 700,
+                                        cursor: 'pointer',
+                                        flexShrink: 0,
+                                    }}
+                                >
+                                    確認した
+                                </button>
+                            </div>
+                            <div style={{ fontSize: '0.84rem', lineHeight: 1.55 }}>
+                                {activeAssistAlert.message}
+                            </div>
+                        </div>
+                    )
+                )}
 
                 {/* =========================================================
                     第1階層：医療スタッフに提示する画面（QRコード・外見・脈・呼吸）

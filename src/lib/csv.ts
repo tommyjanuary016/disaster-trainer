@@ -467,6 +467,7 @@ export function exportMasterCSV(patients: Patient[]): string {
 export function exportCSV(patients: Patient[]): string {
     const headers = [
         '管理番号', '患者氏名', '年齢', '性別', '想定トリアージ', '搬入エリア(履歴)', '経路', '診断名', '最終ステータス',
+        '病着時刻(搬入)', '病着記録者', '待ち時間(病着→初回操作)',
         'アプリ初回操作時刻', 'トリアージ開始時刻', '初期V/S記録時刻', '処置・安定化記録時刻',
         'キー手技到達時間(初回操作から)', 'トリアージ所要時間(初回操作から)', 'トリアージ→初期V/S(T経由のみ)',
         '必須処置記録状況(※記録なし≠未実施)', '急変・悪化の有無', 'エリア比較判定', 'アプリ記録済の手技・処置',
@@ -544,6 +545,17 @@ export function exportCSV(patients: Patient[]): string {
                 : formatDurationMs(firstActionMs, p.disposition.completed_at_ms))
             : '—'
 
+        const arrivedByStr = p.arrived_by === 'actor'
+            ? '模擬患者本人'
+            : p.arrived_by === 'controller'
+                ? '入口コントローラー'
+                : p.arrived_by === 'auto_scan'
+                    ? 'スキャン自動補完'
+                    : '—'
+        const waitDurationStr = (p.arrived_at_ms && p.arrived_by && p.arrived_by !== 'auto_scan' && firstActionMs && firstActionMs >= p.arrived_at_ms)
+            ? formatDurationMs(p.arrived_at_ms, firstActionMs)
+            : '—'
+
         const row = [
             p.id,
             p.name,
@@ -554,6 +566,9 @@ export function exportCSV(patients: Patient[]): string {
             entryRouteStr,
             p.diagnosis || '',
             p.status,
+            formatTime(p.arrived_at_ms),
+            arrivedByStr,
+            waitDurationStr,
             formatTime(firstActionMs),
             formatTime(p.triage_time_ms),
             formatTime(p.initial_vs_time_ms),

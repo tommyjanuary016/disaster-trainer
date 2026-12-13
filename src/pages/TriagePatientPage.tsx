@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { usePatient } from '../hooks/usePatient'
-import { activeSessionId, fetchTrainingSession, updatePatientFlags } from '../lib/firestore'
+import { activeSessionId, fetchTrainingSession, updatePatientFlags, recordPatientArrival } from '../lib/firestore'
 import LoadingScreen from '../components/LoadingScreen'
 import PatientPictogram from '../components/PatientPictogram'
 import VitalsCard from '../components/VitalsCard'
@@ -106,7 +106,12 @@ const TriagePatientPage: React.FC = () => {
         setIsCompleted(false)
         localStorage.setItem(`${STORAGE_PREFIX}${patientId}`, String(now))
 
-        // 裏側でFirestoreへトリアージ開始時刻・実施履歴を自動保存（UI操作は増やさない）
+        // 裏側でFirestoreへトリアージ開始時刻・実施履歴・未搬入時の自動搬入を保存（UI操作は増やさない）
+        if (!patient?.arrived_at_ms) {
+            recordPatientArrival(patientId, 'auto_scan').catch((e) => {
+                console.error('[TriagePatientPage] Failed to auto-record arrival:', e)
+            })
+        }
         const currentCompleted = patient?.completed_treatments || []
         const updates: Record<string, unknown> = {}
         if (!patient?.triage_time_ms) {

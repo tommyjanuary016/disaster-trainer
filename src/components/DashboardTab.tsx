@@ -9,10 +9,13 @@ import {
     updateSessionControllerNotes,
     updateSessionStartAt,
     updateSessionEndedAt,
+    updateSessionActorAssist,
+    recordPatientArrival,
     activeSessionId,
     subscribeToTrainingSession,
 } from '../lib/firestore'
 import { EndSessionModal, SessionTimeModalMode } from './EndSessionModal'
+import { DispositionModal } from './DispositionModal'
 import {
     getPatientFirstActionMs,
     getLastPatientActivityMs,
@@ -109,7 +112,7 @@ function computePatientTTD(p: Patient, nowMs: number): {
         }
     }
 
-    if (!p.deterioration_enabled || !p.deterioration_time_minutes) {
+    if (!p.deterioration_enabled || !p.deterioration_time_minutes || !p.reception_time_ms) {
         return { hasTTD: false, remainingSec: 0, progressPct: 0, isExpired: false, isStabilized }
     }
 
@@ -201,7 +204,9 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const [sessionStartMs, setSessionStartMs] = useState<number | null>(null)
     const [sessionTitle, setSessionTitle] = useState<string>('DISASTER LOGIC HQ')
     const [sessionMeta, setSessionMeta] = useState<TrainingSession | null>(null)
-    const [viewMode, setViewMode] = useState<'command' | 'table'>('command')
+    const [viewMode, setViewMode] = useState<'command' | 'table' | 'gate'>('command')
+    const [gateDispositionPatient, setGateDispositionPatient] = useState<Patient | null>(null)
+    const [gateBusyId, setGateBusyId] = useState<number | null>(null)
     const [isCompactView, setIsCompactView] = useState(false)
     const [isUpdatingState, setIsUpdatingState] = useState(false)
     const [controllerNotes, setControllerNotes] = useState('')
@@ -937,6 +942,13 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                     >
                         📊 一覧テーブル表示
                     </button>
+                    <button
+                        type="button"
+                        onClick={() => setViewMode('gate')}
+                        className={`hq-view-switch__btn ${viewMode === 'gate' ? 'hq-view-switch__btn--active' : ''}`}
+                    >
+                        🚪 入口・出口
+                    </button>
                 </div>
             </div>
 
@@ -988,7 +1000,202 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
             </div>
 
             {/* ───────── メインビュー：4エリア戦術カンバン OR 一覧テーブル ───────── */}
-            {viewMode === 'command' ? (
+            {viewMode === 'gate' ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.25rem' }}>
+                    {/* 模擬患者アシスト（熟練度切替）コントロールバー */}
+                    <div style={{
+                        padding: '0.85rem 1rem',
+                        borderRadius: '10px',
+                        backgroundColor: '#1e293b',
+                        border: '1px solid #334155',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        gap: '0.75rem',
+                        flexWrap: 'wrap',
+                    }}>
+                        <div>
+                            <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#f8fafc' }}>
+                                🎭 模擬患者アシスト（搬入ボタン＆状況アラート）
+                            </div>
+                            <div style={{ fontSize: '0.74rem', color: '#94a3b8', marginTop: '0.15rem' }}>
+                                {sessionMeta?.isTestMode
+                                    ? '検証モードのため自動でOFFになっています。'
+                                    : 'OFFにすると模擬患者画面はシンプル表示になり、下の入口・出口ボタンからコントローラーが代行できます。'}
+                            </div>
+                        </div>
+                        {targetSessionId && !sessionMeta?.isTestMode && (
+                            <button
+                                type="button"
+                                disabled={isUpdatingState}
+                                onClick={async () => {
+                                    if (!targetSessionId) return
+                                    setIsUpdatingState(true)
+                                    try {
+                                        const nextVal = !(sessionMeta?.actorAssistEnabled !== false)
+                                        await updateSessionActorAssist(targetSessionId, nextVal)
+                                    } finally {
+                                        setIsUpdatingState(false)
+                                    }
+                                }}
+                                className="hq-btn"
+                                style={{
+                                    backgroundColor: sessionMeta?.actorAssistEnabled !== false ? '#10b981' : '#475569',
+                                    borderColor: sessionMeta?.actorAssistEnabled !== false ? '#10b981' : '#64748b',
+                                    color: '#ffffff',
+                                    fontWeight: 700,
+                                }}
+                            >
+                                {sessionMeta?.actorAssistEnabled !== false ? '✅ 現在: ON（熟練向け）' : '⚪ 現在: OFF（シンプル）'}
+                            </button>
+                        )}
+                    </div>
+
+                    {/* 入口（未搬入） ＆ 出口（搬入済・未搬出） 2カラム */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem' }}>
+                        {/* 入口コントローラー：未搬入患者一覧 */}
+                        {(() => {
+                            const notArrived = patients.filter(p => !p.arrived_at_ms && !p.disposition)
+                            return (
+                                <div style={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '12px', padding: '1rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                                        <h3 style={{ margin: 0, fontSize: '0.95rem', color: '#93c5fd' }}>🏥 入口：未搬入（{notArrived.length}名）</h3>
+                                        <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>1タップで病着＆悪化開始</span>
+                                    </div>
+                                    {notArrived.length === 0 ? (
+                                        <div style={{ fontSize: '0.8rem', color: '#64748b', padding: '1rem 0', textAlign: 'center' }}>
+                                            全員搬入済みです
+                                        </div>
+                                    ) : (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '420px', overflowY: 'auto' }}>
+                                            {notArrived.map(p => (
+                                                <div key={p.id} style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: '0.5rem',
+                                                    padding: '0.6rem 0.75rem',
+                                                    borderRadius: '8px',
+                                                    backgroundColor: '#1e293b',
+                                                    border: '1px solid #334155',
+                                                }}>
+                                                    <div style={{ minWidth: 0 }}>
+                                                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                                                            <span style={{
+                                                                fontSize: '0.7rem',
+                                                                padding: '0.1rem 0.35rem',
+                                                                borderRadius: '4px',
+                                                                background: p.triage_color === '赤' ? '#dc2626' : p.triage_color === '黄' ? '#f59e0b' : p.triage_color === '緑' ? '#059669' : '#475569',
+                                                                color: '#fff',
+                                                            }}>{p.triage_color}</span>
+                                                            <span>No.{p.base_patient_id || p.id} {p.name}</span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>{p.diagnosis || '診断名未設定'}</div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        disabled={gateBusyId === p.id || isSessionEnded}
+                                                        onClick={async () => {
+                                                            setGateBusyId(p.id)
+                                                            try {
+                                                                soundEngine.playClickBeep()
+                                                                await recordPatientArrival(p.id, 'controller')
+                                                            } finally {
+                                                                setGateBusyId(null)
+                                                            }
+                                                        }}
+                                                        style={{
+                                                            padding: '0.45rem 0.75rem',
+                                                            borderRadius: '8px',
+                                                            border: 'none',
+                                                            backgroundColor: '#2563eb',
+                                                            color: '#ffffff',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.78rem',
+                                                            cursor: 'pointer',
+                                                            flexShrink: 0,
+                                                            opacity: gateBusyId === p.id ? 0.6 : 1,
+                                                        }}
+                                                    >
+                                                        {gateBusyId === p.id ? '処理中...' : '🏥 搬入開始'}
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        })()}
+
+                        {/* 出口コントローラー：搬入済・未搬出患者一覧 */}
+                        {(() => {
+                            const inHospital = patients.filter(p => Boolean(p.arrived_at_ms) && !p.disposition)
+                            return (
+                                <div style={{ backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '12px', padding: '1rem' }}>
+                                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem' }}>
+                                        <h3 style={{ margin: 0, fontSize: '0.95rem', color: '#6ee7b7' }}>🏁 出口：対応中・未搬出（{inHospital.length}名）</h3>
+                                        <span style={{ fontSize: '0.72rem', color: '#94a3b8' }}>1タップで搬出・転帰確定</span>
+                                    </div>
+                                    {inHospital.length === 0 ? (
+                                        <div style={{ fontSize: '0.8rem', color: '#64748b', padding: '1rem 0', textAlign: 'center' }}>
+                                            現在、搬入済み・未搬出の患者はいません
+                                        </div>
+                                    ) : (
+                                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', maxHeight: '420px', overflowY: 'auto' }}>
+                                            {inHospital.map(p => (
+                                                <div key={p.id} style={{
+                                                    display: 'flex',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                    gap: '0.5rem',
+                                                    padding: '0.6rem 0.75rem',
+                                                    borderRadius: '8px',
+                                                    backgroundColor: '#1e293b',
+                                                    border: '1px solid #334155',
+                                                }}>
+                                                    <div style={{ minWidth: 0 }}>
+                                                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                                            <span style={{
+                                                                fontSize: '0.7rem',
+                                                                padding: '0.1rem 0.35rem',
+                                                                borderRadius: '4px',
+                                                                background: p.triage_color === '赤' ? '#dc2626' : p.triage_color === '黄' ? '#f59e0b' : p.triage_color === '緑' ? '#059669' : '#475569',
+                                                                color: '#fff',
+                                                            }}>{p.triage_color}</span>
+                                                            <span>No.{p.base_patient_id || p.id} {p.name}</span>
+                                                            <span style={{ fontSize: '0.7rem', color: '#38bdf8' }}>({p.status})</span>
+                                                        </div>
+                                                        <div style={{ fontSize: '0.72rem', color: '#94a3b8' }}>
+                                                            搬入: {p.arrived_at_ms ? new Date(p.arrived_at_ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'} ／ エリア: {formatAreaHistory(p)}
+                                                        </div>
+                                                    </div>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setGateDispositionPatient(p)}
+                                                        style={{
+                                                            padding: '0.45rem 0.75rem',
+                                                            borderRadius: '8px',
+                                                            border: 'none',
+                                                            backgroundColor: '#10b981',
+                                                            color: '#ffffff',
+                                                            fontWeight: 700,
+                                                            fontSize: '0.78rem',
+                                                            cursor: 'pointer',
+                                                            flexShrink: 0,
+                                                        }}
+                                                    >
+                                                        🏁 搬出確定
+                                                    </button>
+                                                </div>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )
+                        })()}
+                    </div>
+                </div>
+            ) : viewMode === 'command' ? (
                 <div className="hq-kanban-grid">
                     {KANBAN_ZONES.map(zone => (
                         <div key={zone.key} className="hq-kanban-col" style={{ borderColor: zone.borderColor }}>
@@ -1753,6 +1960,15 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
                 </div>,
                 document.body
             )}
+            {/* 入口・出口ビューからの搬出確定モーダル */}
+            {gateDispositionPatient && (
+                <DispositionModal
+                    patient={gateDispositionPatient}
+                    mode="staff"
+                    onClose={() => setGateDispositionPatient(null)}
+                />
+            )}
+
             {/* 訓練開始・終了時刻 選択・修正モーダル */}
             <EndSessionModal
                 isOpen={endModalMode !== null}

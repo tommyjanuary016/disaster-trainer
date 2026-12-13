@@ -56,6 +56,7 @@ const AdminPage: React.FC = () => {
         examLockTimeMinutes: 1,
         treatmentLockTimeMinutes: 5,
         isTestMode: false,
+        actorAssistEnabled: true,
         selectedScenarios: [],
         useExactScenarioMatch: false,
         selectedPatientIds: [],
@@ -1241,6 +1242,23 @@ const AdminPage: React.FC = () => {
                                             style={{width: '18px', height: '18px', cursor: 'pointer'}}
                                         />
                                         <span style={{fontSize: '0.85rem', color: 'var(--gray-700)'}}>全拘束時間を5秒に短縮</span>
+                                    </label>
+                                </div>
+                                <div className="form-group" style={{gridColumn: 'span 2'}}>
+                                    <label className="form-label">模擬患者アシスト（搬入ボタン＆状況アラート）</label>
+                                    <label style={{display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: sessionConfig.isTestMode ? 'not-allowed' : 'pointer', padding: '0.4rem 0', background: 'var(--gray-50)', borderRadius: '4px', opacity: sessionConfig.isTestMode ? 0.6 : 1}}>
+                                        <input
+                                            type="checkbox"
+                                            disabled={sessionConfig.isTestMode || false}
+                                            checked={sessionConfig.isTestMode ? false : (sessionConfig.actorAssistEnabled !== false)}
+                                            onChange={e => setSessionConfig({...sessionConfig, actorAssistEnabled: e.target.checked})}
+                                            style={{width: '18px', height: '18px', cursor: sessionConfig.isTestMode ? 'not-allowed' : 'pointer'}}
+                                        />
+                                        <span style={{fontSize: '0.85rem', color: 'var(--gray-700)'}}>
+                                            {sessionConfig.isTestMode
+                                                ? '検証モード中は自動でOFFになります'
+                                                : 'ON（熟練模擬患者向け：搬入ボタン＋放置訴え／最終V/S声かけ／到着忘れ確認を表示。OFF時は入口・出口コントローラーで代行）'}
+                                        </span>
                                     </label>
                                 </div>
 

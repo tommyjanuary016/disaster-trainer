@@ -44,6 +44,11 @@ export async function exportToGoogleSheets(
                     areaHistory: formatAreaHistory(p),
                     entryRoute: getPatientEntryRouteLabel(p),
                     triageMatch: evaluateTriageMatch(p),
+                    arrivedTime: formatTimeHMS(p.arrived_at_ms),
+                    arrivedBy: p.arrived_by || '',
+                    waitBeforeContact: p.arrived_at_ms && p.arrived_by && p.arrived_by !== 'auto_scan' && base && base >= p.arrived_at_ms
+                        ? formatMsToMinSec(base - p.arrived_at_ms)
+                        : '—',
                     receptionTime: formatTimeHMS(base),
                     triageTime: formatTimeHMS(p.triage_time_ms),
                     initialVsTime: formatTimeHMS(p.initial_vs_time_ms),

@@ -241,6 +241,8 @@ export interface DebriefAnalytics {
     evaluableDisposedCount: number
     lateContactCount: number
     // 工程別所要時間統計
+    arrivalToFirstContact: DurationStats // 病着ボタン→初回接触（待ち時間）
+    explicitArrivalCount: number         // 模擬患者本人またはコントローラーが明示的に搬入記録した人数
     receptionToTriage: DurationStats
     triageToInitialVs: DurationStats // トリアージ経由患者のみ（ER直接受入は除外）
     receptionToPostVs: DurationStats
@@ -308,6 +310,8 @@ export function buildDebriefAnalytics(
     const effectiveEndMs = endedAtMs || getLastPatientActivityMs(patients)
     const lateThresholdMs = effectiveEndMs ? effectiveEndMs - 20 * 60 * 1000 : null
 
+    const aToFirst: number[] = []
+    let explicitArrivalCount = 0
     const rToT: number[] = []
     const tToVs: number[] = []
     const rToPost: number[] = []
@@ -343,6 +347,14 @@ export function buildDebriefAnalytics(
         const base = getPatientFirstActionMs(p)
         const hasTriage = Boolean(p.triage_time_ms || p.completed_treatments?.includes('triage'))
         const hasPriorClinical = hasPriorClinicalActionBeforeDisposition(p)
+
+        // 病着ボタン（本人／コントローラー）→ 初回接触（待ち時間）
+        if (p.arrived_at_ms && p.arrived_by && p.arrived_by !== 'auto_scan') {
+            explicitArrivalCount++
+            if (base && base >= p.arrived_at_ms) {
+                aToFirst.push(base - p.arrived_at_ms)
+            }
+        }
 
         if (!hasTriage && hasPriorClinical) {
             directErSuspectedCount++
@@ -475,7 +487,7 @@ export function buildDebriefAnalytics(
             return bucketMap.get(idx)!
         }
         for (const p of patients) {
-            const rMs = getPatientFirstActionMs(p)
+            const rMs = p.arrived_at_ms || getPatientFirstActionMs(p)
             if (!rMs) {
                 untouchedForBucketsCount++
             } else if (rMs < sessionStartMs) {
@@ -549,6 +561,8 @@ export function buildDebriefAnalytics(
         evaluablePostVsCount,
         evaluableDisposedCount,
         lateContactCount,
+        arrivalToFirstContact: calcDurationStats(aToFirst),
+        explicitArrivalCount,
         receptionToTriage: calcDurationStats(rToT),
         triageToInitialVs: calcDurationStats(tToVs),
         receptionToPostVs: calcDurationStats(rToPost),
@@ -619,6 +633,7 @@ export function buildGensparkPromptMarkdown(params: BuildPromptParams): string {
         '- **「記録なし＝未実施」ではない**: ログ上で「記録なし」「再検記録なし」等と表示される項目であっても、直ちに現場の医療ミスや対応漏れと断定せず、**アプリ外での実施・スキャン省略の可能性**を前提として「現場に確認すべき論点・仮説」として建設的に整理すること。',
         '- **当院の災害運用ルール（ER直接受入）**: トリアージエリア立ち上げ前に来院した患者は通常救急体制（ER＝赤エリア担当）で直接受け入れる。したがって、**トリアージ記録を経ずに赤エリアから診療が開始されている症例は正常フローであり、トリアージ漏れや導線不備とみなさないこと**。',
         '- **現場トリアージ（搬入エリア）の記録仕様**: トリアージ画面で色を手入力させる設計ではなく、診療エリア担当（赤／黄／緑）が訓練開始前に担当エリアを選択し、患者QRをスキャンした際に裏側で自動推定される（フリー担当のみ・黒等で未搬入の場合は「記録なし」）。複数エリアが介入した場合は移動履歴（例：黄→赤）が残る。また**「想定トリアージ」はシナリオ作成時の目安であり絶対的正解ではない**。',
+        '- **病院搬入時刻（病着）の仕様**: 模擬患者本人または入口コントローラーが「病院に到着した」ボタンを押した時刻を病着時刻（悪化タイマー起点）として記録する。未押下のまま医療者がスキャンした場合はブロックせず自動補完される。明示的な病着記録がある症例では「病着→初回接触（待ち時間）」も算出される。',
         '- **時刻の仕様（0分00秒の意味）**: すべてリアルタイムのアプリ操作時刻であり、工程所要時間の起点は「当該患者で最初にアプリ操作された時刻」である。そのため、**最初に実行された操作（例：初期V/Sが初回操作だった患者の初期V/S所要）は定義上必ず `0分00秒` となる（自動スタンプや計測バグではない）**。時系列の確認には「初回接触(時刻/開始後)」列を参照すること。',
         '- **データ品質の扱い**: 下記の「データ品質サマリー」で記録率が70%未満の指標は**参考値**として扱い、母数不足のまま断定的な評価を行わないこと。また、アプリ側への過剰な入力項目追加（手動時刻入力、トリアージ画面への色入力強制、ブロック型バリデーション等）は現場負荷を増やすため提案しないこと。',
     ].join('\n')
@@ -693,6 +708,9 @@ export function buildGensparkPromptMarkdown(params: BuildPromptParams): string {
         '',
         '## 工程別所要時間（平均 / 中央値 / 最大）',
         '> ※「初回操作起点」の項目は、その患者で最初に実行された操作自身が定義上 `0分00秒` になります。',
+        analytics.arrivalToFirstContact.count > 0
+            ? `- 病着 → 初回接触（待ち時間・明示的搬入記録あり）: 平均 ${formatMsToMinSec(analytics.arrivalToFirstContact.avgMs)} / 中央値 ${formatMsToMinSec(analytics.arrivalToFirstContact.medianMs)} / 最大 ${formatMsToMinSec(analytics.arrivalToFirstContact.maxMs)} (n=${analytics.arrivalToFirstContact.count})`
+            : '',
         `- 初回操作 → トリアージ開始: 平均 ${formatMsToMinSec(analytics.receptionToTriage.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToTriage.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToTriage.maxMs)} (n=${analytics.receptionToTriage.count})`,
         `- トリアージ開始 → 初期V/S（トリアージ経由患者のみ）: 平均 ${formatMsToMinSec(analytics.triageToInitialVs.avgMs)} / 中央値 ${formatMsToMinSec(analytics.triageToInitialVs.medianMs)} / 最大 ${formatMsToMinSec(analytics.triageToInitialVs.maxMs)} (n=${analytics.triageToInitialVs.count})`,
         `- 初回操作 → 必須処置記録揃い: 平均 ${formatMsToMinSec(analytics.receptionToPostVs.avgMs)} / 中央値 ${formatMsToMinSec(analytics.receptionToPostVs.medianMs)} / 最大 ${formatMsToMinSec(analytics.receptionToPostVs.maxMs)} (n=${analytics.receptionToPostVs.count})`,

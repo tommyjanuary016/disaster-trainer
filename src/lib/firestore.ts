@@ -15,8 +15,8 @@ import {
     where,
 } from 'firebase/firestore'
 import { db, USE_MOCK } from './firebase'
-import { Patient, TrainingSession, PatientDisposition, ActiveTreatment, AreaZone, AreaHistoryEntry } from '../types/patient'
-export type { Patient, TrainingSession, PatientDisposition, ActiveTreatment, AreaZone, AreaHistoryEntry } from '../types/patient'
+import { Patient, TrainingSession, PatientDisposition, ActiveTreatment, AreaZone, AreaHistoryEntry, ArrivalSource } from '../types/patient'
+export type { Patient, TrainingSession, PatientDisposition, ActiveTreatment, AreaZone, AreaHistoryEntry, ArrivalSource } from '../types/patient'
 import { mockPatients } from '../data/mockData'
 import { getIsExperienceMode } from '../hooks/useExperienceMode'
 
@@ -760,6 +760,66 @@ export async function updatePatientDisposition(
 }
 
 // ------------------------------------------------------------------
+// 患者の病院搬入（開始）時刻を記録し、悪化タイマー（TTD）の起点とする
+// ※ 既に搬入済（arrived_at_ms あり）の場合は冪等にスキップする
+// ------------------------------------------------------------------
+export async function recordPatientArrival(
+    patientId: number,
+    by: ArrivalSource
+): Promise<boolean> {
+    const now = Date.now()
+
+    const buildUpdates = (current: Patient): Partial<Patient> | null => {
+        if (current.arrived_at_ms && current.arrived_at_ms > 0) return null
+        return {
+            arrived_at_ms: now,
+            arrived_by: by,
+            reception_time_ms: now,
+        }
+    }
+
+    if (getIsExperienceMode()) {
+        const patient = getOrInitExperiencePatient(patientId)
+        if (patient) {
+            const updates = buildUpdates(patient)
+            if (updates) {
+                Object.assign(patient, updates)
+                notifyExperienceListeners(patientId)
+                return true
+            }
+        }
+        return false
+    }
+
+    if (USE_MOCK || !db) {
+        const patient = mockStore.get(patientId)
+        if (patient) {
+            const updates = buildUpdates(patient)
+            if (updates) {
+                Object.assign(patient, updates)
+                notifyMockListeners(patientId)
+                return true
+            }
+        }
+        return false
+    }
+
+    const docRef = doc(db, 'patients', String(patientId))
+    let updated = false
+    await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(docRef)
+        if (!snap.exists()) return
+        const data = snap.data() as Patient
+        const updates = buildUpdates(data)
+        if (updates) {
+            transaction.update(docRef, updates as Record<string, unknown>)
+            updated = true
+        }
+    })
+    return updated
+}
+
+// ------------------------------------------------------------------
 // 診療エリア担当の役割選択から搬入・移動エリアを裏側で自動記録する
 // ※ 'フリー' または未設定の場合は記録・上書きしない
 // ※ 初回のエリアは scene_triage_color（初期振り分け相当）として保持し、
@@ -964,6 +1024,7 @@ export interface SessionConfig {
     treatmentLockTimeMinutes: number // 手技（点滴・外科処置など）のデフォルト拘束時間
     customProcedureLockTimes?: Record<string, number> // 手技別個別拘束時間設定 (分)
     isTestMode?: boolean         // 動作確認モード：全拘束時間を5秒に短縮
+    actorAssistEnabled?: boolean // 模擬患者アシスト（搬入ボタン＆状況アラート）
     selectedScenarios?: string[] // 使用するシナリオタグのリスト（空なら全対象）
     useExactScenarioMatch?: boolean // 指定したシナリオの患者を「そのまま全員」使用する（割合抽出を無視）
     selectedPatientIds?: number[] // 個別選択モードで選ばれた患者ID一覧
@@ -1066,6 +1127,7 @@ export async function createTrainingSession(config: SessionConfig): Promise<stri
         localStorage.setItem(STORAGE_KEY_SESSION, sessionId) // localStorage にも保存
     }
 
+    const isImmediateArrival = Boolean(config.isTestMode && isStartingNow)
     const sessionPatients = selected.map((p, index) => ({
         ...p,
         id: now + index, // 新規一意ID
@@ -1073,7 +1135,9 @@ export async function createTrainingSession(config: SessionConfig): Promise<stri
         session_id: sessionId,
         status: '初期状態' as any,
         assessment_completed: false,
-        reception_time_ms: sessionStartMs,
+        // 検証モードは即時搬入扱い、通常セッションは搬入ボタン／初回スキャンをTTD起点にする
+        reception_time_ms: isImmediateArrival ? sessionStartMs : 0,
+        arrived_at_ms: isImmediateArrival ? sessionStartMs : null,
         timer_started_at: null,
         timer_duration_ms: null,
         applied_treatment_id: null,
@@ -1105,6 +1169,7 @@ export async function createTrainingSession(config: SessionConfig): Promise<stri
         examLockTimeMinutes: config.examLockTimeMinutes,
         treatmentLockTimeMinutes: config.treatmentLockTimeMinutes,
         isTestMode: config.isTestMode || false,
+        actorAssistEnabled: config.isTestMode ? false : (config.actorAssistEnabled !== false),
         config: sanitizedConfig,
         totalPatients: sessionPatients.length,
         sessionStartMs,
@@ -1260,12 +1325,15 @@ export async function startTrainingSession(sessionId: string, customStartMs?: nu
             updateSessionCache(updated)
             notifyMockSessionListeners(sessionId)
         }
-        mockStore.forEach((p, id) => {
-            if (p.session_id === sessionId) {
-                p.reception_time_ms = startMs
-                notifyMockListeners(id)
-            }
-        })
+        if (meta?.isTestMode) {
+            mockStore.forEach((p, id) => {
+                if (p.session_id === sessionId) {
+                    p.reception_time_ms = startMs
+                    p.arrived_at_ms = startMs
+                    notifyMockListeners(id)
+                }
+            })
+        }
         setActiveSession(sessionId)
         return
     }
@@ -1274,14 +1342,17 @@ export async function startTrainingSession(sessionId: string, customStartMs?: nu
     const updatedSession = await fetchTrainingSession(sessionId)
     if (updatedSession) updateSessionCache(updatedSession)
 
-    const q = query(collection(db, 'patients'), where('session_id', '==', sessionId))
-    const snap = await getDocs(q)
-    for (let i = 0; i < snap.docs.length; i += 450) {
-        const batch = writeBatch(db)
-        snap.docs.slice(i, i + 450).forEach(d => {
-            batch.update(d.ref, { reception_time_ms: startMs })
-        })
-        await batch.commit()
+    // 検証モードのセッションのみ一括搬入扱いにし、通常セッションは搬入ボタン／初回スキャン起点にする
+    if (updatedSession?.isTestMode) {
+        const q = query(collection(db, 'patients'), where('session_id', '==', sessionId))
+        const snap = await getDocs(q)
+        for (let i = 0; i < snap.docs.length; i += 450) {
+            const batch = writeBatch(db)
+            snap.docs.slice(i, i + 450).forEach(d => {
+                batch.update(d.ref, { reception_time_ms: startMs, arrived_at_ms: startMs })
+            })
+            await batch.commit()
+        }
     }
     setActiveSession(sessionId)
 }
@@ -1459,6 +1530,27 @@ export async function endTrainingSession(sessionId: string, customEndedAtMs?: nu
         activeSessionId = null
         localStorage.removeItem(STORAGE_KEY_SESSION)
     }
+}
+
+// ------------------------------------------------------------------
+// セッションの模擬患者アシスト（搬入ボタン＆状況アラート）ON/OFFを切り替える
+// ------------------------------------------------------------------
+export async function updateSessionActorAssist(sessionId: string, enabled: boolean): Promise<void> {
+    const updates = { actorAssistEnabled: enabled }
+    if (USE_MOCK || !db) {
+        const meta = mockSessionStore.get(sessionId)
+        if (meta) {
+            const updated = { ...meta, ...updates }
+            mockSessionStore.set(sessionId, updated)
+            updateSessionCache(updated)
+            notifyMockSessionListeners(sessionId)
+        }
+        return
+    }
+    const docRef = doc(db, 'sessions', sessionId)
+    await updateDoc(docRef, updates)
+    const updatedSession = await fetchTrainingSession(sessionId)
+    if (updatedSession) updateSessionCache(updatedSession)
 }
 
 // ------------------------------------------------------------------

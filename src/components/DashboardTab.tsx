@@ -31,6 +31,7 @@ import {
 import { PROCEDURE_NAMES } from '../pages/TreatmentScanPage'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { soundEngine } from '../lib/soundEngine'
+import { useGuideTour } from './GuideTourProvider'
 
 interface DashboardTabProps {
     patients: Patient[]
@@ -205,6 +206,17 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
     const [sessionTitle, setSessionTitle] = useState<string>('DISASTER LOGIC HQ')
     const [sessionMeta, setSessionMeta] = useState<TrainingSession | null>(null)
     const [viewMode, setViewMode] = useState<'command' | 'table' | 'gate'>('command')
+    const { isTourActive, activeCourseId, currentStepIndex } = useGuideTour()
+
+    // コントローラーガイドツアー中はステップに合わせてダッシュボードビューを自動切替
+    useEffect(() => {
+        if (!isTourActive || activeCourseId !== 'controller') return
+        if (currentStepIndex === 1) {
+            setViewMode('command')
+        } else if (currentStepIndex === 2) {
+            setViewMode('gate')
+        }
+    }, [isTourActive, activeCourseId, currentStepIndex])
     const [gateDispositionPatient, setGateDispositionPatient] = useState<Patient | null>(null)
     const [gateBusyId, setGateBusyId] = useState<number | null>(null)
     const [isCompactView, setIsCompactView] = useState(false)

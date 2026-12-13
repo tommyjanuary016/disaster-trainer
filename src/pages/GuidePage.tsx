@@ -355,7 +355,7 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="player"
                             title="現場スタッフ画面をツアーで体験"
-                            subtitle="役割選択 ➜ QRスキャン ➜ 診察・処置・搬出前再検＆現場ルールを実画面で案内"
+                            subtitle="役割・エリア選択 ➜ 緑/青QRスキャン ➜ 診察・処置・搬出前再検を実画面で案内"
                             stepsCount={6}
                             gradient="linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%)"
                             onStart={startTour}
@@ -446,12 +446,59 @@ export const GuidePage: React.FC = () => {
                             </ul>
                         </AccordionCard>
 
+                        {/* 最重要ルール直下：🟢 緑=患者QR / 🔵 青=処置QR 2色早見カード */}
+                        <div style={{
+                            backgroundColor: '#ffffff',
+                            borderRadius: '14px',
+                            border: '1.5px solid #cbd5e1',
+                            padding: '0.85rem 0.95rem',
+                            boxShadow: '0 2px 6px rgba(15,23,42,0.04)',
+                        }}>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.55rem', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                                <span>🎨</span>
+                                <span>ひと目でわかる！2色のQRコード使い分け</span>
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.55rem' }}>
+                                <div style={{
+                                    backgroundColor: '#f0fdf4',
+                                    border: '2px solid #16a34a',
+                                    borderRadius: '10px',
+                                    padding: '0.6rem 0.65rem',
+                                }}>
+                                    <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#15803d', marginBottom: '0.2rem' }}>
+                                        🟢 緑枠：患者QR
+                                    </div>
+                                    <div style={{ fontSize: '0.73rem', color: '#166534', lineHeight: 1.45 }}>
+                                        <strong>いつ使う？</strong><br />
+                                        トリアージ・診療エリア・放射線科・検査科で<strong>患者を開くとき</strong>
+                                    </div>
+                                </div>
+                                <div style={{
+                                    backgroundColor: '#eff6ff',
+                                    border: '2px solid #2563eb',
+                                    borderRadius: '10px',
+                                    padding: '0.6rem 0.65rem',
+                                }}>
+                                    <div style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1d4ed8', marginBottom: '0.2rem' }}>
+                                        🔵 青枠：処置QR
+                                    </div>
+                                    <div style={{ fontSize: '0.73rem', color: '#1e40af', lineHeight: 1.45 }}>
+                                        <strong>いつ使う？</strong><br />
+                                        実物を持参後、<strong>バイタル測定・治療処置を開始するとき</strong>
+                                    </div>
+                                </div>
+                            </div>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', marginTop: '0.45rem', lineHeight: 1.4 }}>
+                                ※スキャナー枠も緑／青で連動します。取り違えた場合は画面内に案内が表示されます。
+                            </div>
+                        </div>
+
                         {/* STEP 1: 参加手順 */}
                         <AccordionCard
                             stepNum="1"
                             icon="📲"
                             title="訓練への参加方法（30秒で完了）"
-                            summary="会場QRをスキャン ➜ セッション選択 ➜ 自分の役割を選択"
+                            summary="会場QRをスキャン ➜ セッション選択 ➜ 役割（＆担当エリア）を選択"
                         >
                             <ol style={{ margin: 0, paddingLeft: '1.2rem' }}>
                                 <li style={{ marginBottom: '0.4rem' }}>
@@ -460,8 +507,11 @@ export const GuidePage: React.FC = () => {
                                 <li style={{ marginBottom: '0.4rem' }}>
                                     <strong>「訓練開始」</strong>を押し、本日の訓練セッションを選択します。
                                 </li>
+                                <li style={{ marginBottom: '0.4rem' }}>
+                                    <strong>あなたの役割</strong>（トリアージ担当、診療エリア担当、模擬患者役、放射線技師、臨床検査技師）を選びます。
+                                </li>
                                 <li>
-                                    <strong>あなたの役割</strong>（模擬患者役、トリアージ担当、診療エリア医師・看護師、検査技師）を選びます。
+                                    <strong>診療エリア担当（医師・看護師）</strong>を選んだ場合は、続けて<strong>担当エリア（赤・黄・緑・フリー）</strong>を選択します。選んだ担当エリアは全画面上部のバッジ（<code>担当: ◯エリア ▾</code>）に常時表示され、応援移動時も<strong>1タップで切替</strong>でき、スキャン時に自動記録されます。
                                 </li>
                             </ol>
                             <div style={{ marginTop: '0.75rem', backgroundColor: '#eff6ff', borderRadius: '8px', padding: '0.6rem 0.8rem', fontSize: '0.8rem', color: '#1d4ed8' }}>
@@ -483,10 +533,9 @@ export const GuidePage: React.FC = () => {
                                     🚨 トリアージ担当
                                 </div>
                                 <div>
-                                    1. 模擬患者の「患者QR」をスキャンします。<br />
-                                    2. <strong>身体診察やバイタル測定まで含めてトリアージを実施</strong>します。血圧計やパルスオキシメーターなどの測定物品は<strong>現場から持参</strong>してください。<br />
-                                    3. <strong>アプリ上はバイタル測定が即時反映</strong>され、診療エリアでの系統的身体診察には所定の拘束時間（約1分間）がかかり<strong>画面上に所見が少しずつ表示</strong>されていきます。<strong>アプリを待つだけでなく、実際の診察手技・測定は手を抜かず現場でしっかりと実施</strong>してください。<br />
-                                    4. トリアージ判定の決定や紙タグラベルへの記載・色分け、各診療エリアへの患者誘導は<strong>すべて現場の現実のやり取り</strong>で行います。
+                                    1. 模擬患者の<strong>「🟢 緑色の患者QR」</strong>をスキャンします。<br />
+                                    2. <strong>「トリアージ診察を開始する（2分）」</strong>を押すと2分間タイマーが始まり、<strong>外見・意識（即時） ➜ トリアージバイタル（30%経過） ➜ 全身観察所見</strong>が段階的に表示されます。血圧計やパルスオキシメーターなどの測定物品は<strong>現場から持参</strong>し、画面を待つだけでなく実際の診察・測定手技をしっかり実施してください。<br />
+                                    3. トリアージ判定の決定や紙タグラベル・紙カルテへの記載、各診療エリアへの患者誘導は<strong>すべて現場の現実のやり取り</strong>で行います（アプリ上に赤・黄・緑の判定ボタンはありません）。
                                 </div>
                             </div>
 
@@ -495,16 +544,37 @@ export const GuidePage: React.FC = () => {
                                 <div style={{ fontWeight: 800, color: '#0369a1', fontSize: '0.92rem', marginBottom: '0.35rem' }}>
                                     🩺 診療エリア担当（医師・看護師）
                                 </div>
-                                <div>
-                                    1. ベッドサイドで模擬患者の「患者QR」をスキャンします。診察開始に伴う拘束時間（数分間）の間に、<strong>画面上にバイタルや系統的診察所見（頭部〜四肢・FAST・AMPLE）が少しずつ表示</strong>されていきます。この間、<strong>診察手技は決して手を抜かず、実際の身体診察やアセスメントを現場でしっかり実施</strong>してください。<br />
-                                    2. 必要な医療機器・処置資材（輸液セット、固定具など）を<strong>病院内から実際に探してベッドサイドに持参</strong>する。<br />
-                                    3. 模擬患者に実物を見せ、<strong>模擬患者のスマホに出してもらった処置QRをスキャン</strong>して処置タイマーを開始！<strong>タイマー終了までは患者のそばを離れず、実際の手技をその場で行ってください。</strong><br />
-                                    4. タイマー終了後、安定化バイタルを確認します。<br />
-                                    5. <strong>搬出前の最終確認【重要】</strong>：病棟・手術室・他院転送などへの搬出を決定したら、<strong>必ず搬出直前のバイタルを再検・確認した上で、模擬患者を目的地へ送り出します</strong>。到着完了の操作は模擬患者役が目的地の現場で行います。
+                                <ol style={{ margin: 0, paddingLeft: '1.15rem', lineHeight: 1.65 }}>
+                                    <li style={{ marginBottom: '0.25rem' }}>
+                                        ベッドサイドで<strong>「🟢 緑色の患者QR」</strong>をスキャン（担当エリアが自動記録）。
+                                    </li>
+                                    <li style={{ marginBottom: '0.25rem' }}>
+                                        <strong>診療エリアバイタル測定は即時反映</strong>、<strong>系統的身体診察（約1分）</strong>で所見が順次表示されます。実際の身体診察・アセスメントを現場でしっかり実施してください。
+                                    </li>
+                                    <li style={{ marginBottom: '0.25rem' }}>
+                                        必要な医療機器・処置資材を<strong>院内から実物持参</strong>し、模擬患者に視認させて<strong>「🔵 青色の処置QR」</strong>をスキャン。通常処置は<strong>完了までベッドサイドに留まって手技継続</strong>します。
+                                    </li>
+                                    <li>
+                                        <strong>搬出前の最終確認【重要】</strong>：送り出す直前に<strong>必ずバイタルを再検</strong>し、目的地へ搬出します（到着確定は模擬患者役が実施）。
+                                    </li>
+                                </ol>
+                                <div style={{
+                                    marginTop: '0.55rem',
+                                    padding: '0.55rem 0.75rem',
+                                    backgroundColor: '#fef2f2',
+                                    border: '1px solid #fecaca',
+                                    borderRadius: '8px',
+                                    fontSize: '0.78rem',
+                                    color: '#991b1b',
+                                    lineHeight: 1.55,
+                                }}>
+                                    🩸 <strong>非拘束処置（画面ロックなしで並行進行）</strong><br />
+                                    ・<strong>大量補液</strong>：処置QRスキャンから<strong>5分で完了</strong><br />
+                                    ・<strong>緊急輸血</strong>：処置QRで検査科へ依頼 ➜ <strong>検査科が承認・出庫</strong>すると<strong>到着10分＋投与5分（計15分）</strong>で進行
                                 </div>
                                 <div style={{
-                                    marginTop: '0.6rem',
-                                    padding: '0.6rem 0.75rem',
+                                    marginTop: '0.5rem',
+                                    padding: '0.55rem 0.75rem',
                                     backgroundColor: '#eff6ff',
                                     border: '1px solid #93c5fd',
                                     borderRadius: '8px',
@@ -513,7 +583,7 @@ export const GuidePage: React.FC = () => {
                                     lineHeight: 1.55,
                                 }}>
                                     👥 <strong>複数プレイヤーによる同時診療（並行対応）が可能！</strong><br />
-                                    診療エリアでは、<strong>1人の患者に対して複数の医師・看護師がそれぞれの端末から同時に診察・処置を進められます</strong>（例：Aさんが身体診察を進めている間に、Bさんが静脈路確保や酸素投与を並行実施）。重症患者ほどチームで手分けして対応しましょう。
+                                    1人の患者に対して複数の医師・看護師がそれぞれの端末から同時に異なる診察・処置を進められます。応援でエリア移動した際は画面上部の<strong>「担当: ◯エリア ▾」</strong>から1タップで切替できます。
                                 </div>
                             </div>
 
@@ -523,7 +593,9 @@ export const GuidePage: React.FC = () => {
                                     🔬 放射線科・臨床検査科
                                 </div>
                                 <div>
-                                    ・オーダー受付用QRをスキャンして所定の検査所要時間タイマーを開始します。<br />
+                                    ・模擬患者の<strong>「🟢 緑色の患者QR」</strong>（または患者リスト）から対象患者を選び、実施する検査を選択して所要時間タイマーを開始します（レントゲン2分／CT・MRI・造影CT 5分／血液検査・血ガス 0分／心電図1分／エコー2分）。<br />
+                                    ・<strong>患者別タイマー一覧</strong>で、現在進行中の全患者の検査残り時間をリアルタイムに一括確認できます。<br />
+                                    ・<strong>【臨床検査科】緊急輸血の承認・出庫</strong>：現場から緊急輸血が依頼されると画面に依頼一覧が表示され、<strong>「承認・出庫開始」</strong>を押すことで輸血タイマー（到着10分＋投与5分）が開始します。<br />
                                     ・<strong>写真や検査数値の伝達は、アプリではなく従来通りの紙伝票や口頭で行います</strong>（アプリは拘束時間の管理のみを担当します）。
                                 </div>
                             </div>
@@ -535,24 +607,52 @@ export const GuidePage: React.FC = () => {
                             icon="🛠️"
                             badgeColor="#dc2626"
                             title="困ったときは？（現場トラブルシューティング）"
-                            summary="画面が固まった・カメラが起動しない時の対処法"
+                            summary="フリーズ・カメラ不可・QRエラー・エリア移動・模擬患者不在時の対処法"
                         >
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
-                                <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '0.75rem' }}>
-                                    <div style={{ fontWeight: 800, color: '#991b1b', fontSize: '0.86rem', marginBottom: '0.2rem' }}>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+                                <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '0.7rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#991b1b', fontSize: '0.85rem', marginBottom: '0.2rem' }}>
                                         🔄 画面が動かない・固まった・タイマーが進まない
                                     </div>
-                                    <div style={{ fontSize: '0.81rem', color: '#7f1d1d' }}>
+                                    <div style={{ fontSize: '0.8rem', color: '#7f1d1d' }}>
                                         ブラウザの<strong>「再読み込み（リロード）」</strong>を押してください。スリープ復帰時などの不調はリロードで即座に直ります。入力中データは消えません。
                                     </div>
                                 </div>
 
-                                <div style={{ backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.75rem' }}>
-                                    <div style={{ fontWeight: 800, color: '#334155', fontSize: '0.86rem', marginBottom: '0.2rem' }}>
+                                <div style={{ backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.7rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#334155', fontSize: '0.85rem', marginBottom: '0.2rem' }}>
                                         📷 カメラが起動しない・QRコードが読めない
                                     </div>
-                                    <div style={{ fontSize: '0.81rem', color: '#475569' }}>
-                                        スキャナー画面にある<strong>「QRコードが読み取れない場合はこちら（患者リストから選択）」</strong>をタップし、一覧から該当する患者を選んで詳細に入ってください。
+                                    <div style={{ fontSize: '0.8rem', color: '#475569' }}>
+                                        スキャナー画面の<strong>「QRコードが読み取れない場合はこちら（患者リストから選択）」</strong>をタップし、ID・イニシャル・年代性別から該当患者を選んでください。一度開いた患者は下部の<strong>「最近対応した患者」</strong>からも再アクセスできます。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '0.7rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#92400e', fontSize: '0.85rem', marginBottom: '0.2rem' }}>
+                                        🎨 QR読み取りエラーが出た（色違い／別セッション）
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#78350f' }}>
+                                        ・<strong>🟢 緑枠（患者QR）</strong>と<strong>🔵 青枠（処置QR）</strong>の取り違えは画面内に案内が出ます。<br />
+                                        ・別セッションのQRを読んだ場合は、エラー内の<strong>「訓練セッションを切り替える」</strong>ボタンから即座に切替できます。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: '8px', padding: '0.7rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#1e40af', fontSize: '0.85rem', marginBottom: '0.2rem' }}>
+                                        🔀 応援で別の診療エリアへ移動した
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#1e3a8a' }}>
+                                        画面上部ヘッダーの<strong>「担当: ◯エリア ▾」</strong>バッジをタップすれば、役割選択に戻らず1タップで自分の担当エリアを切り替えられます。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: '8px', padding: '0.7rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#166534', fontSize: '0.85rem', marginBottom: '0.2rem' }}>
+                                        🚑 人形対応などで模擬患者がいない時の搬出登録
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#14532d' }}>
+                                        患者詳細画面の最下部にある<strong>「[予備操作] 人形等で模擬患者がいない場合の搬出登録」</strong>から、医療スタッフ側で代理搬出を登録できます。
                                     </div>
                                 </div>
                             </div>
@@ -569,7 +669,7 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="actor"
                             title="模擬患者画面をツアーで体験"
-                            subtitle="患者選択 ➜ QR ➜ 演技確認 ➜ 脈・呼吸 ➜ 処置QR ➜ 到着終了まで案内"
+                            subtitle="患者選択 ➜ 搬入・緑QR ➜ 演技・状況アラート ➜ 脈・呼吸 ➜ 青処置QR ➜ 到着終了"
                             stepsCount={6}
                             gradient="linear-gradient(135deg, #d97706 0%, #b45309 100%)"
                             onStart={startTour}
@@ -580,9 +680,9 @@ export const GuidePage: React.FC = () => {
                             accent="#d97706"
                             bg="#fffbeb"
                             steps={[
-                                { icon: '📱', label: '患者QR提示', sub: '待機時' },
+                                { icon: '🏥', label: '搬入・緑QR', sub: '到着＆提示' },
                                 { icon: '💓', label: '脈・呼吸', sub: '測定時提示' },
-                                { icon: '👀', label: '現物視認', sub: '処置QR表示' },
+                                { icon: '👀', label: '現物視認', sub: '青処置QR' },
                                 { icon: '🏁', label: '目的地到着', sub: '訓練終了' },
                             ]}
                         />
@@ -601,6 +701,37 @@ export const GuidePage: React.FC = () => {
                                 模擬患者役は、訓練のリアリティと終了判定を担う極めて重要な役割です。<br />
                                 医療スタッフが本番さながらの緊張感で診察できるよう、<strong>恥ずかしがらず、可能な限り「表情（苦悶顔）・セリフ・声色・呼吸の苦しさ・痛みへの反応」まで思い切って演じてください！</strong><br />
                                 <strong>医療知識は一切不要</strong>です。アプリの画面を見れば「こう聞かれたらこう返す」「こう触られたらこう動く」がそのまま書いてあるので、初めての方でも簡単に演じられます。
+                            </div>
+                        </div>
+
+                        {/* 模擬患者画面の2層構造（ネタバレ防止）図解カード */}
+                        <div style={{
+                            backgroundColor: '#ffffff',
+                            borderRadius: '14px',
+                            border: '1.5px solid #cbd5e1',
+                            padding: '0.85rem 0.95rem',
+                            boxShadow: '0 2px 6px rgba(15,23,42,0.04)',
+                        }}>
+                            <div style={{ fontSize: '0.82rem', fontWeight: 800, color: '#0f172a', marginBottom: '0.55rem' }}>
+                                📱 模擬患者画面は「2つの階層」に分かれています（ネタバレ防止）
+                            </div>
+                            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.55rem' }}>
+                                <div style={{ backgroundColor: '#f0fdf4', border: '1.5px solid #16a34a', borderRadius: '10px', padding: '0.6rem' }}>
+                                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#15803d', marginBottom: '0.2rem' }}>
+                                        ① スタッフに見せる画面
+                                    </div>
+                                    <div style={{ fontSize: '0.72rem', color: '#166534', lineHeight: 1.45 }}>
+                                        🟢 緑の患者QR・外見所見・脈/呼吸アニメ・🔵 青の処置QR（普段はこちらを開いて待機）
+                                    </div>
+                                </div>
+                                <div style={{ backgroundColor: '#fff7ed', border: '1.5px solid #ea580c', borderRadius: '10px', padding: '0.6rem' }}>
+                                    <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#c2410c', marginBottom: '0.2rem' }}>
+                                        ② 自分だけ見る専用画面
+                                    </div>
+                                    <div style={{ fontSize: '0.72rem', color: '#9a3412', lineHeight: 1.45 }}>
+                                        演技指示（目・声・動き・痛み・Q&amp;A）・現在のバイタル・状況別アラート（<strong>スタッフには見せない</strong>）
+                                    </div>
+                                </div>
                             </div>
                         </div>
 
@@ -653,19 +784,19 @@ export const GuidePage: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-                            <div style={{ marginTop: '0.7rem', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.55rem 0.75rem', fontSize: '0.79rem', color: '#475569' }}>
-                                🔄 <strong>時間経過や処置に合わせて自動更新！</strong><br />
-                                容態が悪化したり、鎮静・気管挿管などの処置が行われると、画面の演技指示も自動で切り替わります（医療スタッフにはこの専用画面を見せないでください）。
+                            <div style={{ marginTop: '0.7rem', backgroundColor: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '0.6rem 0.75rem', fontSize: '0.79rem', color: '#475569', lineHeight: 1.55 }}>
+                                🔔 <strong>自動更新 ＆ 状況別アラート（3種）が自動で届きます！</strong><br />
+                                容態悪化や処置に合わせて演技指示が自動更新されるほか、アシストON時は<strong>①長時間待ちの訴えヒント ②搬出前の最終バイタル声かけヒント ③目的地到着ボタン押し忘れリマインド</strong>の3種アラートが届きます（スタッフ提示用画面ではネタバレ防止のため簡易通知のみ表示されます）。
                             </div>
                         </AccordionCard>
 
                         {/* アクター STEP 1 */}
                         <AccordionCard
                             stepNum="1"
-                            icon="📱"
+                            icon="🏥"
                             badgeColor="#d97706"
-                            title="待機時・診察開始時（患者QRの提示）"
-                            summary="割り当て番号を選び、画面中央の患者QRを医療スタッフに見せる"
+                            title="病院到着（搬入開始）と緑の患者QR提示"
+                            summary="入口で搬入ボタンを押す ➜ 画面中央の「🟢 患者QR」を医療スタッフに見せる"
                             defaultOpen={true}
                         >
                             <ol style={{ margin: 0, paddingLeft: '1.2rem' }}>
@@ -673,10 +804,13 @@ export const GuidePage: React.FC = () => {
                                     役割選択で<strong>「模擬患者役」</strong>を選び、運営スタッフから指示された<strong>患者番号（1番、2番…）</strong>をタップします。
                                 </li>
                                 <li style={{ marginBottom: '0.4rem' }}>
-                                    待機時は画面中央の<strong>「あなたの患者QRコード」</strong>を医療スタッフに見せてスキャンしてもらいます。
+                                    病院の入口に到着したら、画面上部の青い<strong>「🏥 病院に到着した（搬入開始）」</strong>ボタンを押します（病着時刻が記録され、容体タイマーがスタートします。※押し忘れても最初のスキャン時に自動記録されます。アシストOFF設定時は表示されません）。
+                                </li>
+                                <li style={{ marginBottom: '0.4rem' }}>
+                                    医療スタッフが来たら、画面中央の<strong>緑枠「🟢 患者QR（まずはこれ）」</strong>を見せてスキャンしてもらいます。
                                 </li>
                                 <li>
-                                    演技の仕方（痛がり方・呼吸の苦しさ・受け答え）を確認したい時は、<strong>「演技確認画面（模擬患者専用）」</strong>を開いて確認します（スタッフには見せないでください）。
+                                    演技の仕方（痛がり方・呼吸の苦しさ・受け答え）を確認したい時は、オレンジ色の<strong>「🎭 演技のしかた・今の自分の状態を見る」</strong>を開きます（スタッフには見せないでください）。
                                 </li>
                             </ol>
                         </AccordionCard>
@@ -708,7 +842,7 @@ export const GuidePage: React.FC = () => {
                             <div>
                                 1. 医療スタッフが現場から<strong>実物物品（輸液セット、酸素マスク、固定具など）を持参したことを目で確認（現物視認）</strong>します。<br />
                                 2. 現物を確認したら、青い<strong>「📱 処置・手技・物品のQRを提示する」</strong>ボタンをタップします。<br />
-                                3. 該当する処置・物品を選び、表示された大画面QRを医療スタッフのスマホでスキャンさせてください（紙の印刷は不要です）。
+                                3. 該当する処置・物品（診療エリアバイタル測定、静脈路確保、酸素投与など）を選び、表示された<strong>青枠の大画面「🔵 処置QR」</strong>を医療スタッフのスマホでスキャンさせてください（紙の印刷は不要です）。
                             </div>
                         </AccordionCard>
 
@@ -741,7 +875,7 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="controller"
                             title="運営・管理画面をツアーで確認"
-                            subtitle="セッション作成 ➜ 監視・急変アラート ➜ シナリオ編集 ➜ ログ出力 ➜ QR印刷"
+                            subtitle="セッション作成 ➜ Command Center ➜ 入口・出口ビュー ➜ マスター ➜ 設定 ➜ QR印刷"
                             stepsCount={6}
                             gradient="linear-gradient(135deg, #0f172a 0%, #334155 100%)"
                             onStart={startTour}
@@ -781,16 +915,19 @@ export const GuidePage: React.FC = () => {
                             stepNum="1"
                             icon="🚀"
                             badgeColor="#0f172a"
-                            title="訓練の開始準備（セッション作成）"
-                            summary="管理画面ログイン ➜ 新規セッション作成 ➜ 参加QR投影"
+                            title="訓練の開始準備（セッション作成・開始時刻設定）"
+                            summary="管理画面ログイン ➜ 新規セッション作成 ➜ 開始時刻選択 ➜ 参加QR投影"
                             defaultOpen={true}
                         >
                             <ol style={{ margin: 0, paddingLeft: '1.2rem' }}>
                                 <li style={{ marginBottom: '0.4rem' }}>
-                                    トップ画面から<strong>「管理画面」</strong>を選択し、運営者用パスワードを入力してログインします。
+                                    トップ画面から<strong>「管理画面」</strong>を選択し、運営者用パスワードを入力してログインします（患者マスターの変更・作成・削除や、過去セッションの削除など重要操作は<strong>上位パスワード認証</strong>で2段階保護されています）。
                                 </li>
                                 <li style={{ marginBottom: '0.4rem' }}>
-                                    <strong>「新規訓練セッション作成」</strong>で本日の訓練名、投入患者数、想定トリアージ比率、処置拘束時間（分）を設定して開始。
+                                    <strong>「新規訓練セッション作成」</strong>で本日の訓練名、投入患者数、想定トリアージ比率、処置拘束時間（分）を設定して作成します。
+                                </li>
+                                <li style={{ marginBottom: '0.4rem' }}>
+                                    <strong>「訓練を開始する」</strong>を押すと、現在時刻または任意の開始時刻を指定して開始できます（開始時刻は開始後もいつでも修正可能）。
                                 </li>
                                 <li>
                                     トップ画面の<strong>「📱 アプリ参加用QRコードを表示」</strong>を会場スクリーンに投影または印刷掲示し、参加者全員に読み取らせます。
@@ -803,24 +940,18 @@ export const GuidePage: React.FC = () => {
                             stepNum="2"
                             icon="📊"
                             badgeColor="#0f172a"
-                            title="運営ダッシュボードによる客観監視"
-                            summary="投入数・症例別ステータス・搬出先KPI・急変アラート・ログ"
+                            title="運営ダッシュボードによる客観監視（3ビュー切替）"
+                            summary="Command Center・一覧表・🚪入口出口ビュー（アシスト切替＆搬入/搬出代行）"
                         >
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.55rem' }}>
                                 <div style={{ backgroundColor: '#f8fafc', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                                    <strong>📊 投入数・トリアージ進捗</strong>：現場で何人の患者がスキャンされ、トリアージが進行しているかをリアルタイムに集計。
+                                    <strong>📊 Command Center ／ 一覧表ビュー</strong>：投入数・トリアージ進捗、担当エリア履歴（赤・黄・緑）、急変までの残り時間（TTD）、搬出完了・行き先内訳KPI、秒単位のアクティビティストリームをリアルタイム監視。
                                 </div>
-                                <div style={{ backgroundColor: '#f8fafc', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                                    <strong>🎯 症例別ステータスボード</strong>：各患者の診察状況（初期状態／処置中／処置完了）や現在のバイタル推移を一覧監視。
-                                </div>
-                                <div style={{ backgroundColor: '#f8fafc', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                                    <strong>🏁 搬出完了・行き先内訳KPI</strong>：各患者がどこへ搬出されたか（帰宅／病棟／手術室／ICU／カテ室／他院転送／霊安室）と到着完了数をリアルタイムに把握。
+                                <div style={{ backgroundColor: '#eff6ff', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid #93c5fd' }}>
+                                    <strong>🚪 入口・出口コントローラービュー（NEW）</strong>：模擬患者アシスト（搬入ボタン＆状況別アラート）のON/OFF切替に加え、未搬入患者の<strong>「入口：搬入代行」</strong>や、対応中患者の<strong>「出口：搬出確定代行」</strong>を運営端末から1タップで行えます。
                                 </div>
                                 <div style={{ backgroundColor: '#f8fafc', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                                     <strong>🚨 急変・悪化アラート</strong>：処置が遅れて悪化シナリオに到達した傷病者の発生をリアルタイムに把握。
-                                </div>
-                                <div style={{ backgroundColor: '#f8fafc', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                                    <strong>⏱️ アクティビティストリーム</strong>：現場が各処置を開始・完了した時刻が秒単位の時系列ログとして流れます。
                                 </div>
                             </div>
                         </AccordionCard>
@@ -857,14 +988,22 @@ export const GuidePage: React.FC = () => {
                             stepNum="4"
                             icon="📤"
                             badgeColor="#0f172a"
-                            title="訓練終了後のデブリーフィング用全ログ出力"
-                            summary="反省会サマリー・Googleスプレッドシート連携・CSV出力"
+                            title="訓練終了・AI詳細解析・設定タブ・過去セッション管理"
+                            summary="終了時刻3択・気づきメモ・Genspark連携・拘束時間調整/Sheets・過去ログ管理"
                         >
-                            <div>
-                                1. 訓練終了時にダッシュボード右上の<strong>「訓練終了」</strong>を押して全記録を確定。<br />
-                                2. <strong>デブリーフィング（反省会サマリー）</strong>：搬出前バイタル未再検の件数や、未再検のまま移動中に急変・CPAに至った症例などを自動集計し、防ぎ得た災害死（Preventable Disaster Death）の観点から振り返りを行います。<br />
-                                3. <strong>Googleスプレッドシート連携</strong>（設定タブ）：全患者のトリアージ時刻、処置実施時刻、確定診断ログ、搬出先・完了時刻がワンクリックで自動転記されます。<br />
-                                4. <strong>振り返りCSVダウンロード</strong>：搬出前バイタル再検有無や到着時バイタルを含めた詳細ログをExcel等で時系列分析できます。
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+                                <div>
+                                    <strong>1. 訓練終了（ダッシュボード右上）</strong>：<strong>現在時刻／最後の患者操作時刻／任意の時刻</strong>の3択で終了を確定（開始・終了時刻は後日修正も可）。救命率・チームランク・搬出前バイタル未再検・移動中急変を自動集計します。
+                                </div>
+                                <div>
+                                    <strong>2. 📝 気づきメモ ＆ ✨ Genspark連携</strong>：サマリー画面に現場の定性メモを保存し、<strong>「✨ Genspark解析用コピー」「🎞️ スライド構成用コピー」「📄 解析用.md保存」「📊 振り返りCSV保存」</strong>からワンクリックで詳細振り返りレポートや講評スライドを作成できます。
+                                </div>
+                                <div>
+                                    <strong>3. ⚙️ 設定タブ（実施中調整 ＆ Google Sheets）</strong>：実施中の身体診察・治療処置のデフォルト拘束時間（分）をリアルタイム変更でき、Googleスプレッドシート（GAS Webhook）への自動転記も実行できます。
+                                </div>
+                                <div>
+                                    <strong>4. 🗂️ 過去セッションの再現閲覧＆整理（管理画面下部）</strong>：終了済みセッションはいつでも再現閲覧でき、不要なテストセッションの個別削除・一括削除は<strong>上位パスワード認証</strong>で安全に行えます。
+                                </div>
                             </div>
                         </AccordionCard>
                     </div>

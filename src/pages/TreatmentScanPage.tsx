@@ -672,44 +672,46 @@ const TreatmentScanPage: React.FC = () => {
 
                 {activeTab === 'qr' ? (
                     <>
-                        <p className="instruction-text">
-                            <span style={{ display: 'inline-block', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #93c5fd', borderRadius: '9999px', padding: '0.2rem 0.7rem', fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.35rem' }}>
-                                🔵 青色の『処置QR』を読み取ってください
-                            </span>
-                            <br />
-                            カメラ起動ボタンを押して手技QRまたは物品QRコードをスキャンしてください。
-                        </p>
+                        <div data-tour="treatment-scanner-view">
+                            <p className="instruction-text">
+                                <span style={{ display: 'inline-block', backgroundColor: '#eff6ff', color: '#1d4ed8', border: '1px solid #93c5fd', borderRadius: '9999px', padding: '0.2rem 0.7rem', fontWeight: 800, fontSize: '0.82rem', marginBottom: '0.35rem' }}>
+                                    🔵 青色の『処置QR』を読み取ってください
+                                </span>
+                                <br />
+                                カメラ起動ボタンを押して手技QRまたは物品QRコードをスキャンしてください。
+                            </p>
 
-                        <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
-                            {!isCameraActive ? (
-                                <button
-                                    type="button"
-                                    disabled={!patient}
-                                    onClick={() => {
-                                        soundEngine.playClickBeep()
-                                        setError(null)
-                                        setStreamLostMessage(null)
-                                        setIsCameraActive(true)
-                                    }}
-                                    className="button button--primary"
-                                    style={{ width: '100%', padding: '0.8rem', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', opacity: !patient ? 0.6 : 1 }}
-                                >
-                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
-                                    {patient ? '📷 カメラを起動する' : '患者データ読み込み中...'}
-                                </button>
-                            ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setIsCameraActive(false)
-                                        setCameraError(null)
-                                    }}
-                                    className="button button--secondary"
-                                    style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
-                                >
-                                    ⏹️ カメラを停止する
-                                </button>
-                            )}
+                            <div style={{ textAlign: 'center', marginBottom: '1rem' }}>
+                                {!isCameraActive ? (
+                                    <button
+                                        type="button"
+                                        disabled={!patient}
+                                        onClick={() => {
+                                            soundEngine.playClickBeep()
+                                            setError(null)
+                                            setStreamLostMessage(null)
+                                            setIsCameraActive(true)
+                                        }}
+                                        className="button button--primary"
+                                        style={{ width: '100%', padding: '0.8rem', fontSize: '1rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem', opacity: !patient ? 0.6 : 1 }}
+                                    >
+                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                                        {patient ? '📷 カメラを起動する' : '患者データ読み込み中...'}
+                                    </button>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIsCameraActive(false)
+                                            setCameraError(null)
+                                        }}
+                                        className="button button--secondary"
+                                        style={{ width: '100%', padding: '0.6rem', fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                                    >
+                                        ⏹️ カメラを停止する
+                                    </button>
+                                )}
+                            </div>
                         </div>
 
                         {streamLostMessage && !isCameraActive && (

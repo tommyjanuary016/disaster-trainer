@@ -10,6 +10,7 @@ import LockTimerOverlay from '../components/LockTimerOverlay'
 import PatientPictogram from '../components/PatientPictogram'
 import LoadingScreen from '../components/LoadingScreen'
 import { DispositionModal } from '../components/DispositionModal'
+import { AreaZoneBadge } from '../components/AreaZoneBadge'
 import { PROCEDURE_NAMES } from './TreatmentScanPage'
 
 // 診察手技一覧
@@ -163,11 +164,12 @@ const PatientDetailPage: React.FC = () => {
 
             {/* ヘッダー */}
             <header className="patient-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '1rem' }}>
-                <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.5rem' }}>
                     <button onClick={() => navigate('/training')} className="button button--secondary" style={{ width: 'auto', padding: '0.4rem 0.8rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                         患者選択に戻る
                     </button>
+                    <AreaZoneBadge />
                 </div>
                 <div className="patient-header__identity">
                     <PatientPictogram age={patient.age} gender={patient.gender} size={52} className="patient-header__pictogram" />

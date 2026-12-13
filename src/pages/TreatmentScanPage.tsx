@@ -5,6 +5,7 @@ import { Patient } from '../types/patient'
 import { parseQRCode, ParsedQRCode } from '../types/qr'
 import { getMedicalItemById } from '../data/items'
 import QRConfirmModal from '../components/QRConfirmModal'
+import { AreaZoneBadge } from '../components/AreaZoneBadge'
 import { useRole } from '../hooks/useRole'
 import { getIsExperienceMode } from '../hooks/useExperienceMode'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
@@ -177,7 +178,7 @@ interface ResolvedProcedure {
 const TreatmentScanPage: React.FC = () => {
     const { patientId } = useParams<{ patientId: string }>()
     const navigate = useNavigate()
-    const { role, areaZone } = useRole()
+    const { role, areaZone, setAreaZone } = useRole()
     const [activeTab, setActiveTab] = useState<'qr' | 'list'>('qr')
     const [manualTreatmentId, setManualTreatmentId] = useState('')
     const [error, setError] = useState<string | null>(null)
@@ -585,11 +586,12 @@ const TreatmentScanPage: React.FC = () => {
             )}
 
             <header className="treatment-header" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '0.75rem', marginBottom: '1rem' }}>
-                <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%', gap: '0.5rem' }}>
                     <button onClick={() => navigate(`/training/patient/${patientId}`)} className="button button--secondary" style={{ width: 'auto', padding: '0.4rem 0.8rem', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
                         患者ステータス
                     </button>
+                    <AreaZoneBadge areaZone={areaZone} onChangeAreaZone={setAreaZone} />
                 </div>
                 <div>
                     <div className="treatment-header__label">TREATMENT FOR</div>

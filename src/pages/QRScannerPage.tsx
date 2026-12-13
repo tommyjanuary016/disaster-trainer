@@ -4,6 +4,7 @@ import { parseQRCode } from '../types/qr'
 import { fetchPatientFlexible, activeSessionId, subscribeToTrainingSession, fetchActiveSessions, setActiveSession, subscribeToAllPatients, recordPatientAreaVisit } from '../lib/firestore'
 import { Patient, TrainingSession } from '../types/patient'
 import QRConfirmModal from '../components/QRConfirmModal'
+import { AreaZoneBadge } from '../components/AreaZoneBadge'
 import { startRobustQRScanner } from '../lib/qrScannerHelper'
 import { CameraFallbackUI } from '../components/CameraFallbackUI'
 import { QRScannerViewport } from '../components/QRScannerViewport'
@@ -13,7 +14,7 @@ import { getPatientDisplayId, getPatientInitials, getPatientAgeGender } from '..
 
 const QRScannerPage: React.FC = () => {
     const navigate = useNavigate()
-    const { role, areaZone } = useRole()
+    const { role, areaZone, setAreaZone } = useRole()
     const [activeTab, setActiveTab] = useState<'qr' | 'list'>(() => {
         const params = new URLSearchParams(window.location.search)
         return params.get('tab') === 'list' ? 'list' : 'qr'
@@ -324,19 +325,7 @@ const QRScannerPage: React.FC = () => {
                     役割選択
                 </button>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-                    {role !== 'トリアージ担当' && areaZone && (
-                        <span style={{
-                            fontSize: '0.75rem',
-                            fontWeight: 800,
-                            padding: '0.22rem 0.55rem',
-                            borderRadius: '999px',
-                            backgroundColor: areaZone === '赤' ? '#fee2e2' : areaZone === '黄' ? '#fef3c7' : areaZone === '緑' ? '#d1fae5' : '#f1f5f9',
-                            color: areaZone === '赤' ? '#b91c1c' : areaZone === '黄' ? '#b45309' : areaZone === '緑' ? '#047857' : '#475569',
-                            border: `1px solid ${areaZone === '赤' ? '#fca5a5' : areaZone === '黄' ? '#fcd34d' : areaZone === '緑' ? '#6ee7b7' : '#cbd5e1'}`,
-                        }}>
-                            {areaZone === 'フリー' ? 'フリー担当' : `${areaZone}エリア担当`}
-                        </span>
-                    )}
+                    <AreaZoneBadge areaZone={areaZone} onChangeAreaZone={setAreaZone} />
                     {sessionTitle && (
                         <span style={{ fontSize: '0.9rem', fontWeight: 'bold', color: 'var(--primary)' }}>
                             {sessionTitle}

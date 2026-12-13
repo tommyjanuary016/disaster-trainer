@@ -127,20 +127,7 @@ const PatientActorPage: React.FC = () => {
         prevTreatments.current = currentTreatments
     }, [patient?.status, patient?.tests_completed, patient?.completed_treatments])
 
-    if (loading && !patient) {
-        return <LoadingScreen message="患者データを読み込み中" subMessage="しばらくお待ちください..." />
-    }
-
-    if (!patient) {
-        return (
-            <div className="actor-page-error">
-                <h2>患者が見つかりません</h2>
-                <button onClick={() => navigate('/training/actor')}>一覧へ戻る</button>
-            </div>
-        )
-    }
-
-    const guidance = resolveActorGuidance(patient, currentVitalsStruct, currentVitalsText)
+    const guidance = patient ? resolveActorGuidance(patient, currentVitalsStruct, currentVitalsText) : null
 
     // 模擬患者アシスト：状況に応じた3種アラート（放置訴え／最終V/S声かけ／到着ボタン押し忘れ）
     const activeAssistAlert: {
@@ -153,6 +140,7 @@ const PatientActorPage: React.FC = () => {
         border: string
         color: string
     } | null = (() => {
+        if (!patient || !guidance) return null
         if (!isAssistActive || !patient.arrived_at_ms || patient.disposition) return null
         if (sessionMeta?.status === 'paused' || sessionMeta?.status === 'ended') return null
 
@@ -259,6 +247,19 @@ const PatientActorPage: React.FC = () => {
             }
         }
     }, [activeAssistAlert?.id])
+
+    if (loading && !patient) {
+        return <LoadingScreen message="患者データを読み込み中" subMessage="しばらくお待ちください..." />
+    }
+
+    if (!patient || !guidance) {
+        return (
+            <div className="actor-page-error">
+                <h2>患者が見つかりません</h2>
+                <button onClick={() => navigate('/training/actor')}>一覧へ戻る</button>
+            </div>
+        )
+    }
 
     const parseHrRr = (text: string) => {
         let hr = 80

@@ -897,7 +897,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
             </div>
 
             {/* ───────── KPI ステータスバー & ビュー切替 ───────── */}
-            <div className="hq-kpi-bar">
+            <div className="hq-kpi-bar" data-tour="dashboard-command-header">
                 <div className="hq-kpi-chips">
                     <div className="hq-kpi-chip">
                         <span className="hq-kpi-chip__label">投入患者 / 総数</span>
@@ -1013,7 +1013,7 @@ const DashboardTab: React.FC<DashboardTabProps> = ({ patients, sessionId, isSess
 
             {/* ───────── メインビュー：4エリア戦術カンバン OR 一覧テーブル ───────── */}
             {viewMode === 'gate' ? (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.25rem' }}>
+                <div data-tour="dashboard-gate-view" style={{ display: 'flex', flexDirection: 'column', gap: '1rem', marginBottom: '1.25rem' }}>
                     {/* 模擬患者アシスト（熟練度切替）コントロールバー */}
                     <div style={{
                         padding: '0.85rem 1rem',

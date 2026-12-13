@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { fetchActiveSessions, setActiveSession, activeSessionId } from '../lib/firestore'
+import { setIsExperienceMode } from '../hooks/useExperienceMode'
 import { TrainingSession } from '../types/patient'
 import { APP_VERSION, APP_LAST_UPDATED } from '../version'
 import { generateInlineQrSvg } from '../lib/inlineQr'
@@ -95,6 +96,8 @@ const LauncherPage: React.FC = () => {
     }, [])
 
     const handleSelectSession = (sessionId: string) => {
+        // 本番セッションを選択した時は体験モードを自動強制解除
+        setIsExperienceMode(false)
         setActiveSession(sessionId)
         setShowSessionModal(false)
         navigate('/role-select')

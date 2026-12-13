@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { getIsExperienceMode, setIsExperienceMode } from '../hooks/useExperienceMode'
+import { setTourTemporaryExperienceMode } from '../hooks/useExperienceMode'
 
 export type TourCourseId = 'player' | 'actor' | 'controller'
 
@@ -145,44 +145,44 @@ const TOUR_COURSES: Record<TourCourseId, TourCourse> = {
         steps: [
             {
                 path: '/admin',
-                selector: '[data-tour="admin-home"]',
-                badge: 'STEP 1 / 開始準備・過去管理',
-                title: 'セッション作成・開始時刻設定・過去ログ管理',
-                description: '運営パスワードでログイン後、「新規訓練セッション作成」で訓練名・投入数・比率・拘束時間を設定します。開始時刻の任意設定・後日修正や、画面下部から過去セッションの再現閲覧・整理（削除は上位パスワード認証）も行えます。',
+                selector: '[data-tour="admin-new-session"]',
+                badge: 'STEP 1 / 管理画面ホーム',
+                title: '新規セッション作成・過去ログ管理',
+                description: '管理画面ホームのここから新しい訓練セッションを作成・準備します（投入数・比率・拘束時間・開始時刻を設定）。画面下部からは過去セッションの再現閲覧や整理（削除は上位パスワード認証）も行えます。',
                 fallbackNote: 'ツアー専用の閲覧プレビュー（体験用デモデータ）を表示しています。終了すると通常の保護画面に戻ります。',
             },
             {
                 path: '/admin',
-                selector: '[data-tour="admin-dashboard"]',
-                badge: 'STEP 2 / Command Center・終了解析',
-                title: 'リアルタイム監視と訓練終了・Genspark解析',
-                description: 'Command Center（および一覧表）では各患者のTTD（急変残り時間）・担当エリア履歴・搬出先KPI・急変アラートを監視。右上の「訓練終了」から3択日時指定で確定し、気づきメモ保存やGenspark解析用／スライド構成用コピーができます。',
+                selector: '[data-tour="dashboard-command-header"]',
+                badge: 'STEP 2 / Command Center',
+                title: 'KPI監視・3ビュー切替・訓練終了＆AI解析',
+                description: 'Command Centerでは投入数・トリアージ済・急変・搬出完了KPIをリアルタイム監視します。右上の「訓練終了」から3択日時指定で確定し、気づきメモ保存やGenspark解析用／スライド構成用コピーができます。',
             },
             {
                 path: '/admin',
-                selector: '[data-tour="admin-dashboard"]',
+                selector: '[data-tour="dashboard-gate-view"]',
                 badge: 'STEP 3 / 🚪 入口・出口ビュー',
                 title: '模擬患者アシスト切替 ＆ 搬入・搬出の代行',
-                description: 'ダッシュボード上部の「🚪 入口・出口」へ切り替えると、模擬患者アシスト（搬入ボタン＆状況アラート）のON/OFF切替や、未搬入患者の搬入代行・対応中患者の搬出確定代行を1タップで行えます。',
+                description: '「🚪 入口・出口」へ切り替えると、模擬患者アシスト（搬入ボタン＆状況アラート）のON/OFF切替や、未搬入患者の搬入代行・対応中患者の搬出確定代行を運営端末から1タップで行えます。',
             },
             {
                 path: '/admin',
-                selector: '[data-tour="admin-root"]',
-                badge: 'STEP 4 / 患者マスター編集',
+                selector: '[data-tour="admin-sheet"]',
+                badge: 'STEP 4 / 🖨️ 指導書・一覧表印刷',
+                title: 'セッション患者一覧表・模擬患者指導書の印刷',
+                description: '「🖨️ 患者一覧表・指導書印刷」タブでは、このセッションに投入された全患者のサマリー一覧や、模擬患者役へ配る指導シートをまとめて確認・印刷できます。',
+            },
+            {
+                path: '/admin',
+                selector: '[data-tour="admin-master-list"]',
+                badge: 'STEP 5 / 患者マスター管理',
                 title: 'オリジナル症例・線形悪化・演技指導メモ',
-                description: 'オリジナル症例の追加・編集が可能です（変更時は上位パスワード認証）。時間経過による線形悪化（ショック/CPA）や蘇生リカバリー可否、模擬患者画面に最優先表示される「演技指導メモ」を設定できます。',
-            },
-            {
-                path: '/admin',
-                selector: '[data-tour="admin-settings"]',
-                badge: 'STEP 5 / 設定・Sheets連携',
-                title: '拘束時間のリアルタイム変更 ＆ Sheets連携',
-                description: '設定タブでは実施中セッションの身体診察・治療処置のデフォルト拘束時間（分）をリアルタイムに変更できるほか、Googleスプレッドシート（GAS Webhook）へのワンクリック送信設定を行えます。',
+                description: '患者マスターではオリジナル症例の追加・編集が可能です（変更時は上位パスワード認証）。時間経過による線形悪化（ショック/CPA）や蘇生リカバリー可否、模擬患者画面に最優先表示される「演技指導メモ」を設定できます。',
             },
             {
                 path: '/qr-generator',
                 selector: '[data-tour="qr-generator-root"]',
-                badge: 'STEP 6 / QR印刷・掲示',
+                badge: 'STEP 6 / QR印刷・会場掲示',
                 title: 'QRコード印刷・会場掲示ツール',
                 description: '会場スクリーン投影用・印刷掲示用の参加QRコードや、必要に応じて緑枠の患者QR・青枠の処置QRをまとめて出力できます。',
             },
@@ -226,7 +226,6 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const [activeCourseId, setActiveCourseId] = useState<TourCourseId | null>(null)
     const [currentStepIndex, setCurrentStepIndex] = useState(0)
     const [targetRect, setTargetRect] = useState<SpotlightRect | null>(null)
-    const prevExpModeRef = useRef<boolean>(false)
 
     const activeCourse = activeCourseId ? TOUR_COURSES[activeCourseId] : null
     const currentStep = activeCourse ? activeCourse.steps[currentStepIndex] : null
@@ -234,7 +233,7 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     const stopTour = useCallback((returnToGuide = false) => {
         if (activeCourse?.useExperienceMode) {
-            setIsExperienceMode(prevExpModeRef.current)
+            setTourTemporaryExperienceMode(false)
         }
         setActiveCourseId(null)
         setCurrentStepIndex(0)
@@ -247,9 +246,9 @@ export const GuideTourProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     const startTour = useCallback((courseId: TourCourseId) => {
         const course = TOUR_COURSES[courseId]
         if (!course) return
-        prevExpModeRef.current = getIsExperienceMode()
         if (course.useExperienceMode) {
-            setIsExperienceMode(true)
+            // localStorageを汚さずメモリ上の一時体験モードで動作させる
+            setTourTemporaryExperienceMode(true)
         }
         setActiveCourseId(courseId)
         setCurrentStepIndex(0)

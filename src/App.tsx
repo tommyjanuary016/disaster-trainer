@@ -5,6 +5,7 @@ import { GlobalNavigation } from './components/GlobalNavigation'
 import { NotificationProvider } from './components/NotificationProvider'
 import { GuideTourProvider } from './components/GuideTourProvider'
 import { setActiveSession } from './lib/firestore'
+import { setIsExperienceMode } from './hooks/useExperienceMode'
 import { trackPageView } from './lib/analytics'
 import { APP_VERSION } from './version'
 import { soundEngine } from './lib/soundEngine'
@@ -13,6 +14,8 @@ import { soundEngine } from './lib/soundEngine'
 const params = new URLSearchParams(window.location.search)
 const sessionIdParam = params.get('session_id') || params.get('sid')
 if (sessionIdParam) {
+    // 参加QRから本番セッションへ参加した時は体験モードを自動強制解除
+    setIsExperienceMode(false)
     setActiveSession(sessionIdParam)
     // クエリパラメータを取り除いて /role-select へリダイレクト
     window.location.href = '/role-select'

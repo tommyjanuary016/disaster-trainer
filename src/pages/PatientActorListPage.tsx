@@ -1,15 +1,17 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { subscribeToAllPatients, activeSessionId } from '../lib/firestore'
+import { useExperienceMode } from '../hooks/useExperienceMode'
 import { Patient } from '../types/patient'
 
 const PatientActorListPage: React.FC = () => {
     const navigate = useNavigate()
+    const { isExperienceMode } = useExperienceMode()
     const [patients, setPatients] = useState<Patient[]>([])
     const [loading, setLoading] = useState(true)
 
     useEffect(() => {
-        // セッション内の患者のみ取得する
+        // セッション内の患者のみ取得する（体験モード時はデモ患者一覧を返す）
         const unsubscribe = subscribeToAllPatients((data) => {
             // トリアージカラー順（赤→黄→緑→黒）でソート
             const order: Record<string, number> = { '赤': 1, '黄': 2, '緑': 3, '黒': 4 }
@@ -19,7 +21,7 @@ const PatientActorListPage: React.FC = () => {
         }, true) // sessionIdOnly = true
 
         return () => unsubscribe()
-    }, [])
+    }, [isExperienceMode])
 
     const triageColors: Record<string, { bg: string; border: string; text: string; label: string }> = {
         '赤': { bg: '#fef2f2', border: '#fca5a5', text: '#b91c1c', label: '重症（赤）' },
@@ -57,7 +59,7 @@ const PatientActorListPage: React.FC = () => {
             </div>
 
             <div className="page__content" style={{ padding: '0 1rem' }} data-tour="actor-list">
-                {!activeSessionId ? (
+                {!activeSessionId && !isExperienceMode ? (
                     <div className="error-message" style={{ textAlign: 'center', marginTop: '2rem' }}>
                         アクティブな訓練セッションがありません。<br/>
                         管理画面からセッションを開始してください。

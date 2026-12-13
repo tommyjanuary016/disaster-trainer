@@ -17,6 +17,8 @@ export const GlobalNavigation: React.FC = () => {
     const showAppTop = !isLauncher
     // 役割選択ボタン（ランチャー・役割選択画面以外で表示）
     const showRoleSelect = !isLauncher && !isRoleSelect
+    // 体験モード開始ボタンは事前準備画面（トップ・役割選択・操作ガイド）または体験中のみ表示し、訓練中の誤タップを防止
+    const showExperienceToggle = isLauncher || isRoleSelect || path === '/guide' || isExperienceMode
 
     // /training/treatment-scan/:id の子画面なら患者ステータスへ戻るボタンを出す
     const isInsideTreatment = path.startsWith('/training/treatment-scan/')
@@ -88,27 +90,29 @@ export const GlobalNavigation: React.FC = () => {
                     </button>
                 )}
 
-                {/* 操作体験モード切り替えボタン */}
-                <button
-                    onClick={toggleExperienceMode}
-                    style={{
-                        marginLeft: 'auto',
-                        padding: '0.35rem 0.65rem',
-                        borderRadius: '6px',
-                        border: isExperienceMode ? '1.5px solid #d97706' : '1px solid #cbd5e1',
-                        backgroundColor: isExperienceMode ? '#fef3c7' : '#f8fafc',
-                        color: isExperienceMode ? '#b45309' : '#64748b',
-                        fontSize: '0.75rem',
-                        fontWeight: 'bold',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '0.3rem',
-                        cursor: 'pointer',
-                    }}
-                    title="説明会などで他者の画面と干渉せずに一人で試せます"
-                >
-                    <span>{isExperienceMode ? '🧪 体験中' : '📱 体験モード'}</span>
-                </button>
+                {/* 操作体験モード切り替えボタン（事前準備画面または体験中のみ表示） */}
+                {showExperienceToggle && (
+                    <button
+                        onClick={toggleExperienceMode}
+                        style={{
+                            marginLeft: 'auto',
+                            padding: '0.35rem 0.65rem',
+                            borderRadius: '6px',
+                            border: isExperienceMode ? '1.5px solid #d97706' : '1px solid #cbd5e1',
+                            backgroundColor: isExperienceMode ? '#fef3c7' : '#f8fafc',
+                            color: isExperienceMode ? '#b45309' : '#64748b',
+                            fontSize: '0.75rem',
+                            fontWeight: 'bold',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '0.3rem',
+                            cursor: 'pointer',
+                        }}
+                        title="説明会などで他者の画面と干渉せずに一人で試せます"
+                    >
+                        <span>{isExperienceMode ? '🧪 体験中' : '📱 体験モード'}</span>
+                    </button>
+                )}
             </div>
         </div>
     )

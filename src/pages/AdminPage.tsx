@@ -31,7 +31,6 @@ import { parseCSV, mapCSVToPatients, exportCSV, exportMasterCSV } from '../lib/c
 import DashboardTab from '../components/DashboardTab'
 import { useGuideTour } from '../components/GuideTourProvider'
 import { SessionPatientSheetTab } from '../components/SessionPatientSheetTab'
-import { exportToGoogleSheets } from '../lib/sheetsExport'
 import { getLastPatientActivityMs } from '../lib/debriefExport'
 import { EndSessionModal } from '../components/EndSessionModal'
 import { PROCEDURE_NAMES } from './TreatmentScanPage'
@@ -63,26 +62,14 @@ const AdminPage: React.FC = () => {
         startImmediately: false,
     })
     const navigate = useNavigate()
-    const [activeTab, setActiveTab] = useState<'patients' | 'dashboard' | 'sheet' | 'settings'>(() => activeSessionId ? 'dashboard' : 'patients')
-    const [webhookUrl, setWebhookUrl] = useState(localStorage.getItem('gas_webhook_url') || '')
-    const [isExporting, setIsExporting] = useState(false)
+    const [activeTab, setActiveTab] = useState<'patients' | 'dashboard' | 'sheet'>(() => activeSessionId ? 'dashboard' : 'patients')
     const [currentSessionId, setCurrentSessionId] = useState<string | null>(activeSessionId)
     // 訓練終了後や準備中セッションの表示用ID
     const [displaySessionId, setDisplaySessionId] = useState<string | null>(activeSessionId)
     const [currentSessionTitle, setCurrentSessionTitle] = useState<string | null>(null)
     const [currentSessionMeta, setCurrentSessionMeta] = useState<TrainingSession | null>(null)
-    const [editExamMinutes, setEditExamMinutes] = useState<number>(1)
-    const [editTreatmentMinutes, setEditTreatmentMinutes] = useState<number>(5)
-    const [isSavingLockTimes, setIsSavingLockTimes] = useState(false)
     const [isCreatingSession, setIsCreatingSession] = useState(false)
     const isCreatingSessionRef = useRef(false)
-
-    useEffect(() => {
-        if (currentSessionMeta) {
-            setEditExamMinutes(currentSessionMeta.examLockTimeMinutes ?? 1)
-            setEditTreatmentMinutes(currentSessionMeta.treatmentLockTimeMinutes ?? 5)
-        }
-    }, [currentSessionMeta?.id, currentSessionMeta?.examLockTimeMinutes, currentSessionMeta?.treatmentLockTimeMinutes])
     const [sessionEnded, setSessionEnded] = useState(false) // 訓練終了状態フラグ
     const [showShareModal, setShowShareModal] = useState(false)
     const [copySuccess, setCopySuccess] = useState(false)
@@ -101,11 +88,11 @@ const AdminPage: React.FC = () => {
             setAdminView('session')
             setActiveTab('dashboard')
         } else if (currentStepIndex === 3) {
+            setAdminView('session')
+            setActiveTab('sheet')
+        } else if (currentStepIndex === 4) {
             setAdminView('master')
             setActiveTab('patients')
-        } else if (currentStepIndex === 4) {
-            setAdminView('session')
-            setActiveTab('settings')
         }
     }, [isControllerTour, currentStepIndex])
     const [isCleanupModalOpen, setIsCleanupModalOpen] = useState(false)
@@ -159,7 +146,7 @@ const AdminPage: React.FC = () => {
     useEffect(() => {
         const queryParams = new URLSearchParams(location.search)
         const tabParam = queryParams.get('tab')
-        if (tabParam === 'patients' || tabParam === 'dashboard' || tabParam === 'sheet' || tabParam === 'settings') {
+        if (tabParam === 'patients' || tabParam === 'dashboard' || tabParam === 'sheet') {
             setActiveTab(tabParam)
         }
         if (queryParams.get('new_session') === '1') {
@@ -1586,7 +1573,7 @@ const AdminPage: React.FC = () => {
                             )
                         })}
 
-                        <div style={{
+                        <div data-tour="admin-new-session" style={{
                             padding: '1.25rem',
                             borderRadius: '12px',
                             border: '1px solid var(--gray-200)',
@@ -1611,7 +1598,7 @@ const AdminPage: React.FC = () => {
                             </button>
                         </div>
 
-                        <div style={{
+                        <div data-tour="admin-new-session" style={{
                             padding: '1.25rem',
                             borderRadius: '12px',
                             border: '1px solid var(--gray-200)',
@@ -1641,7 +1628,7 @@ const AdminPage: React.FC = () => {
                             </button>
                         </div>
 
-                        <div style={{
+                        <div data-tour="admin-new-session" style={{
                             padding: '1.25rem',
                             borderRadius: '12px',
                             border: '1px solid var(--gray-200)',
@@ -1834,164 +1821,12 @@ const AdminPage: React.FC = () => {
                                 <DashboardTab patients={patients} sessionId={displaySessionId} isSessionEndedParent={sessionEnded} />
                             </div>
                         ) : activeTab === 'sheet' ? (
-                            <SessionPatientSheetTab patients={patients} session={currentSessionMeta} sessionTitle={currentSessionTitle} />
-                        ) : activeTab === 'settings' ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }} data-tour="admin-settings">
-                                {displaySessionId && (
-                                    <div className="card card--elevated">
-                                        <h3 className="card__title">⏱️ このセッションの拘束時間設定</h3>
-                                        <p style={{ fontSize: '0.88rem', color: 'var(--gray-600)', marginBottom: '1rem' }}>
-                                            作成済みのセッションでも、身体診察や治療処置のデフォルト拘束時間（分）をリアルタイムに変更できます。
-                                            変更後、各プレイヤー端末で次に開始する診察・処置から即時反映されます。
-                                        </p>
-                                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem', marginBottom: '1rem' }}>
-                                            <div className="form-group" style={{ marginBottom: 0 }}>
-                                                <label className="form-label">身体診察・評価デフォルト拘束時間 (分)</label>
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.5"
-                                                    className="input"
-                                                    value={editExamMinutes}
-                                                    onChange={(e) => setEditExamMinutes(parseFloat(e.target.value) || 0)}
-                                                />
-                                                <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>頭頸部・胸部・腹骨盤・四肢・FAST・問診に適用（推奨: 1分）</span>
-                                            </div>
-                                            <div className="form-group" style={{ marginBottom: 0 }}>
-                                                <label className="form-label">治療処置デフォルト拘束時間 (分)</label>
-                                                <input
-                                                    type="number"
-                                                    min="0"
-                                                    step="0.5"
-                                                    className="input"
-                                                    value={editTreatmentMinutes}
-                                                    onChange={(e) => setEditTreatmentMinutes(parseFloat(e.target.value) || 0)}
-                                                />
-                                                <span style={{ fontSize: '0.75rem', color: 'var(--gray-500)' }}>個別指定のない治療処置に適用</span>
-                                            </div>
-                                        </div>
-                                        <button
-                                            type="button"
-                                            className="button button--primary"
-                                            disabled={isSavingLockTimes}
-                                            style={{ width: 'auto', padding: '0.55rem 1.4rem' }}
-                                            onClick={async () => {
-                                                if (!displaySessionId) return
-                                                setIsSavingLockTimes(true)
-                                                try {
-                                                    await updateSessionLockTimes(displaySessionId, editExamMinutes, editTreatmentMinutes)
-                                                    alert(`拘束時間を更新しました（身体診察: ${editExamMinutes}分 / 治療処置: ${editTreatmentMinutes}分）`)
-                                                } catch (e: any) {
-                                                    alert('更新に失敗しました: ' + (e?.message || e))
-                                                } finally {
-                                                    setIsSavingLockTimes(false)
-                                                }
-                                            }}
-                                        >
-                                            {isSavingLockTimes ? '保存中...' : '拘束時間設定を保存する'}
-                                        </button>
-                                    </div>
-                                )}
-
-                                <div className="card card--elevated">
-                                <h3 className="card__title">Google Sheets 連携 (GAS Webhook)</h3>
-                                <p style={{ fontSize: '0.9rem', color: 'var(--gray-600)', marginBottom: '1rem' }}>
-                                    Google Apps Script の Web アプリURLを設定することで、現在の患者データをスプレッドシートへエクスポートできます。
-                                </p>
-                                <div className="form-group">
-                                    <label className="form-label">Webhook URL</label>
-                                    <input 
-                                        type="url" 
-                                        className="input" 
-                                        placeholder="https://script.google.com/macros/s/.../exec"
-                                        value={webhookUrl}
-                                        onChange={(e) => {
-                                            setWebhookUrl(e.target.value)
-                                            localStorage.setItem('gas_webhook_url', e.target.value)
-                                        }}
-                                    />
-                                </div>
-                                <button 
-                                    className="button button--primary" 
-                                    onClick={async () => {
-                                        if (!webhookUrl) {
-                                            alert('Webhook URLを入力してください。')
-                                            return
-                                        }
-                                        setIsExporting(true)
-                                        document.body.style.cursor = 'wait'
-                                        const success = await exportToGoogleSheets(webhookUrl, patients, {
-                                            sessionId: displaySessionId,
-                                            sessionTitle: currentSessionTitle,
-                                            sessionStartMs: currentSessionMeta?.sessionStartMs,
-                                        })
-                                        document.body.style.cursor = 'default'
-                                        setIsExporting(false)
-                                        if (success) {
-                                            alert('Google Sheets へのデータ送信が完了しました。')
-                                        } else {
-                                            alert('データ送信に失敗しました。URLやネットワーク環境を確認してください。')
-                                        }
-                                    }}
-                                    disabled={isExporting}
-                                    style={{ width: 'auto', padding: '0.5rem 1.5rem', opacity: isExporting ? 0.7 : 1, marginBottom: '2rem' }}
-                                >
-                                    {isExporting ? '送信中...' : 'データを今すぐエクスポートする'}
-                                </button>
-
-                                <div className="gas-setup-guide" style={{ background: 'var(--gray-50)', padding: '1.5rem', borderRadius: '8px', border: '1px solid var(--gray-200)' }}>
-                                    <h4 style={{ marginBottom: '0.5rem', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path></svg>
-                                        Google Apps Script (GAS) の設定方法
-                                    </h4>
-                                    <ol style={{ fontSize: '0.85rem', color: 'var(--gray-700)', paddingLeft: '1.25rem', lineHeight: '1.6' }}>
-                                        <li>送信先のスプレッドシートを開き、「拡張機能」→「Apps Script」をクリックします。</li>
-                                        <li>以下のボタンでコードをコピーし、エディタに貼り付けて保存します。</li>
-                                        <li>「デプロイ」→「新しいデプロイ」を選択し、種類を「ウェブアプリ」にします。</li>
-                                        <li>アクセスできるユーザーを「全員」にしてデプロイし、発行されたURLを上の入力欄に貼り付けます。</li>
-                                    </ol>
-                                    <button 
-                                        className="button button--secondary"
-                                        style={{ fontSize: '0.8rem', width: 'auto', padding: '0.4rem 0.8rem', marginTop: '1rem' }}
-                                        onClick={() => {
-                                            const gasCode = `function doPost(e) {
-  var data = JSON.parse(e.postData.contents);
-  var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getActiveSheet();
-  
-  // ヘッダーがなければ作成
-  if (sheet.getLastRow() === 0) {
-    sheet.appendRow(["タイムスタンプ", "患者ID", "名前", "トリアージ", "診断名", "ステータス", "実施処置", "完了済み処置"]);
-  }
-  
-  // 各患者データを追記
-  data.patients.forEach(function(p) {
-    sheet.appendRow([
-      data.timestamp,
-      p.id,
-      p.name,
-      p.triageColor,
-      p.diagnosis,
-      p.status,
-      p.appliedTreatment,
-      p.completedTreatments
-    ]);
-  });
-  
-  return ContentService.createTextOutput("Success").setMimeType(ContentService.MimeType.TEXT);
-}`;
-                                            navigator.clipboard.writeText(gasCode);
-                                            alert('GASコードをクリップボードにコピーしました。');
-                                        }}
-                                    >
-                                        GAS用スクリプトをコピー
-                                    </button>
-                                </div>
-                                </div>
+                            <div data-tour="admin-sheet">
+                                <SessionPatientSheetTab patients={patients} session={currentSessionMeta} sessionTitle={currentSessionTitle} />
                             </div>
                         ) : (
                             <>
-                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+                                <div data-tour="admin-master-list" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
                                     <div>
                                         <h2 style={{fontSize: '1.1rem', fontWeight: '700', margin: 0}}>患者マスター管理</h2>
                                         <p style={{fontSize: '0.8rem', color: 'var(--gray-500)', margin: '0.2rem 0 0'}}>

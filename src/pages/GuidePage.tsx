@@ -1,7 +1,8 @@
-import React, { useState } from 'react'
+import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { APP_VERSION } from '../version'
 import { useGuideTour, TourCourseId } from '../components/GuideTourProvider'
+import { setIsExperienceMode } from '../hooks/useExperienceMode'
 
 type TabType = 'player' | 'actor' | 'controller'
 
@@ -199,6 +200,11 @@ export const GuidePage: React.FC = () => {
     const navigate = useNavigate()
     const { startTour } = useGuideTour()
     const [activeTab, setActiveTab] = useState<TabType>('player')
+
+    // 操作ガイド画面を開いた時は、意図せず残っていた体験モードを自動強制解除する
+    useEffect(() => {
+        setIsExperienceMode(false)
+    }, [])
 
     return (
         <div className="page guide-page" style={{ paddingBottom: '5rem', backgroundColor: '#f8fafc', minHeight: '100vh' }}>
@@ -514,9 +520,11 @@ export const GuidePage: React.FC = () => {
                                     <strong>診療エリア担当（医師・看護師）</strong>を選んだ場合は、続けて<strong>担当エリア（赤・黄・緑・フリー）</strong>を選択します。選んだ担当エリアは全画面上部のバッジ（<code>担当: ◯エリア ▾</code>）に常時表示され、応援移動時も<strong>1タップで切替</strong>でき、スキャン時に自動記録されます。
                                 </li>
                             </ol>
-                            <div style={{ marginTop: '0.75rem', backgroundColor: '#eff6ff', borderRadius: '8px', padding: '0.6rem 0.8rem', fontSize: '0.8rem', color: '#1d4ed8' }}>
-                                💡 <strong>ひとりで試したい時は？</strong><br />
-                                画面下部の「📱 体験モード」を押すと、誰とも連動しない個人練習モードになり、自由にボタンやスキャンを試せます。
+                            <div style={{ marginTop: '0.75rem', backgroundColor: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: '8px', padding: '0.65rem 0.8rem', fontSize: '0.79rem', color: '#92400e', lineHeight: 1.55 }}>
+                                🧪 <strong>ひとりで事前練習したい時は「体験モード」</strong><br />
+                                トップ・役割選択・ガイド画面の下部にある<strong>「📱 体験モード」</strong>を押すと、他のスマホや管理画面に一切影響しない<strong>1人用の練習モード</strong>になります。<br />
+                                ・体験中は画面下部に黄色い<strong>「🧪 操作体験中」</strong>バナーが表示されます。<br />
+                                ・本番へ戻る時はバナー内の<strong>「連動モードに戻す」</strong>を押してください（参加QRからの参加・セッション選択・このガイド画面の表示時にも自動で解除されます）。
                             </div>
                         </AccordionCard>
 
@@ -607,7 +615,7 @@ export const GuidePage: React.FC = () => {
                             icon="🛠️"
                             badgeColor="#dc2626"
                             title="困ったときは？（現場トラブルシューティング）"
-                            summary="フリーズ・カメラ不可・QRエラー・エリア移動・模擬患者不在時の対処法"
+                            summary="フリーズ・他端末に反映されない・カメラ不可・QRエラー・エリア移動・模擬患者不在時"
                         >
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
                                 <div style={{ backgroundColor: '#fef2f2', border: '1px solid #fecaca', borderRadius: '8px', padding: '0.7rem' }}>
@@ -616,6 +624,15 @@ export const GuidePage: React.FC = () => {
                                     </div>
                                     <div style={{ fontSize: '0.8rem', color: '#7f1d1d' }}>
                                         ブラウザの<strong>「再読み込み（リロード）」</strong>を押してください。スリープ復帰時などの不調はリロードで即座に直ります。入力中データは消えません。
+                                    </div>
+                                </div>
+
+                                <div style={{ backgroundColor: '#fffbeb', border: '1.5px solid #f59e0b', borderRadius: '8px', padding: '0.7rem' }}>
+                                    <div style={{ fontWeight: 800, color: '#92400e', fontSize: '0.85rem', marginBottom: '0.2rem' }}>
+                                        📡 スキャンや処置が他の端末・管理画面に反映されない
+                                    </div>
+                                    <div style={{ fontSize: '0.8rem', color: '#78350f' }}>
+                                        画面下部に黄色い<strong>「🧪 操作体験中（他スマホと連動しないモード）」</strong>バナーが出ていないか確認してください。出ている場合はバナー右側の<strong>「連動モードに戻す」</strong>を押すと本番同期に戻ります。
                                     </div>
                                 </div>
 
@@ -875,7 +892,7 @@ export const GuidePage: React.FC = () => {
                         <TourLaunchBanner
                             courseId="controller"
                             title="運営・管理画面をツアーで確認"
-                            subtitle="セッション作成 ➜ Command Center ➜ 入口・出口ビュー ➜ マスター ➜ 設定 ➜ QR印刷"
+                            subtitle="セッション作成 ➜ Command Center ➜ 入口・出口 ➜ 指導書印刷 ➜ マスター ➜ QR印刷"
                             stepsCount={6}
                             gradient="linear-gradient(135deg, #0f172a 0%, #334155 100%)"
                             onStart={startTour}
@@ -988,8 +1005,8 @@ export const GuidePage: React.FC = () => {
                             stepNum="4"
                             icon="📤"
                             badgeColor="#0f172a"
-                            title="訓練終了・AI詳細解析・設定タブ・過去セッション管理"
-                            summary="終了時刻3択・気づきメモ・Genspark連携・拘束時間調整/Sheets・過去ログ管理"
+                            title="訓練終了・AI詳細解析・指導書印刷・過去セッション管理"
+                            summary="終了時刻3択・気づきメモ・Genspark連携・CSV保存・指導書印刷・過去ログ管理"
                         >
                             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
                                 <div>
@@ -999,7 +1016,7 @@ export const GuidePage: React.FC = () => {
                                     <strong>2. 📝 気づきメモ ＆ ✨ Genspark連携</strong>：サマリー画面に現場の定性メモを保存し、<strong>「✨ Genspark解析用コピー」「🎞️ スライド構成用コピー」「📄 解析用.md保存」「📊 振り返りCSV保存」</strong>からワンクリックで詳細振り返りレポートや講評スライドを作成できます。
                                 </div>
                                 <div>
-                                    <strong>3. ⚙️ 設定タブ（実施中調整 ＆ Google Sheets）</strong>：実施中の身体診察・治療処置のデフォルト拘束時間（分）をリアルタイム変更でき、Googleスプレッドシート（GAS Webhook）への自動転記も実行できます。
+                                    <strong>3. 🖨️ 患者一覧表・指導書印刷タブ</strong>：セッションに投入された全患者の一覧表や模擬患者役向けの指導シートをまとめて確認・印刷できます。
                                 </div>
                                 <div>
                                     <strong>4. 🗂️ 過去セッションの再現閲覧＆整理（管理画面下部）</strong>：終了済みセッションはいつでも再現閲覧でき、不要なテストセッションの個別削除・一括削除は<strong>上位パスワード認証</strong>で安全に行えます。

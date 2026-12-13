@@ -566,6 +566,21 @@ export function subscribeToAllPatients(
     sessionIdOnly = true,
     explicitSessionId?: string // 明示的に指定する場合（未指定時は activeSessionId を使用）
 ): Unsubscribe {
+    // 操作体験モード（ガイドツアー含む）：他端末・本番セッションと独立したデモ患者一覧を返す
+    if (getIsExperienceMode()) {
+        const notifyExp = () => {
+            const demoList = mockPatients.slice(0, 10).map((base) => {
+                const initialized = getOrInitExperiencePatient(base.id, base)
+                const cloned = JSON.parse(JSON.stringify(initialized || base)) as Patient
+                return checkAutoTimerExpiration(cloned) || cloned
+            })
+            callback(demoList)
+        }
+        notifyExp()
+        const intervalId = setInterval(notifyExp, 1500)
+        return () => clearInterval(intervalId)
+    }
+
     const targetSessionId = explicitSessionId !== undefined ? explicitSessionId : (sessionIdOnly ? activeSessionId : null)
     if (USE_MOCK || !db) {
         // モックモード: 初回の通知

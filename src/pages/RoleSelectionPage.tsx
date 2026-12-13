@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useRole, Role } from '../hooks/useRole'
+import { useExperienceMode } from '../hooks/useExperienceMode'
 import { activeSessionId, subscribeToTrainingSession } from '../lib/firestore'
 import { trackRoleSelection } from '../lib/analytics'
 import { TrainingSession, AreaZone } from '../types/patient'
@@ -128,6 +129,7 @@ const AREA_ZONE_OPTIONS: Array<{
 const RoleSelectionPage: React.FC = () => {
     const navigate = useNavigate()
     const { setRole, setAreaZone } = useRole()
+    const { isExperienceMode } = useExperienceMode()
     const [showShareModal, setShowShareModal] = useState(false)
     const [showAreaModal, setShowAreaModal] = useState(false)
     const [copySuccess, setCopySuccess] = useState(false)
@@ -163,7 +165,7 @@ const RoleSelectionPage: React.FC = () => {
 
     const sessionStatus = sessionMeta?.status || (sessionMeta?.isActive === false ? 'ended' : 'active')
 
-    if (!activeSessionId || sessionStatus === 'ended') {
+    if (!isExperienceMode && (!activeSessionId || sessionStatus === 'ended')) {
         return (
             <div className="role-selection-page" style={{ padding: '2rem 1rem', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
                 <div className="card card--elevated" style={{ maxWidth: '420px', width: '100%', textAlign: 'center', padding: '2rem', borderRadius: '16px' }}>
@@ -188,7 +190,7 @@ const RoleSelectionPage: React.FC = () => {
         )
     }
 
-    if (sessionStatus === 'preparing') {
+    if (!isExperienceMode && sessionStatus === 'preparing') {
         return (
             <div className="role-selection-page" style={{ padding: '2rem 1rem', display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '60vh' }}>
                 <div className="card card--elevated" style={{ maxWidth: '420px', width: '100%', textAlign: 'center', padding: '2rem', borderRadius: '16px' }}>
